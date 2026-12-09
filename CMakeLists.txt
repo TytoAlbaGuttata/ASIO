@@ -12,15 +12,24 @@ FetchContent_Declare(
     nlohmann_json
     GIT_REPOSITORY https://github.com/nlohmann/json.git
     GIT_TAG v3.11.3
+    GIT_SHALLOW TRUE
 )
 
 FetchContent_Declare(
     Catch2
     GIT_REPOSITORY https://github.com/catchorg/Catch2.git
     GIT_TAG v3.7.1
+    GIT_SHALLOW TRUE
 )
 
-FetchContent_MakeAvailable(nlohmann_json Catch2)
+FetchContent_Declare(
+    pocketfft
+    GIT_REPOSITORY https://gitlab.mpcdf.mpg.de/mtr/pocketfft.git
+    GIT_TAG cpp
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(nlohmann_json Catch2 pocketfft)
 
 # Module core
 add_library(asio_core STATIC
@@ -38,6 +47,26 @@ target_link_libraries(asio_core
 )
 
 target_compile_options(asio_core PRIVATE -Wall -Wextra -Wpedantic)
+
+# Module audio
+add_library(asio_audio STATIC
+    src/audio/audio_loader.cpp
+    src/audio/spectrum_analyzer.cpp
+)
+
+target_include_directories(asio_audio
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(asio_audio SYSTEM
+    PRIVATE
+        ${pocketfft_SOURCE_DIR}
+)
+
+target_compile_definitions(asio_audio PRIVATE POCKETFFT_NO_MULTITHREADING)
+target_link_libraries(asio_audio PUBLIC asio_core)
+target_compile_options(asio_audio PRIVATE -Wall -Wextra -Wpedantic)
 
 # Module render (interface)
 add_library(asio_render INTERFACE)
@@ -57,7 +86,7 @@ add_executable(asio
     src/main.cpp
 )
 
-target_link_libraries(asio PRIVATE asio_core asio_render asio_video)
+target_link_libraries(asio PRIVATE asio_core asio_audio asio_render asio_video)
 target_compile_options(asio PRIVATE -Wall -Wextra -Wpedantic)
 
 # Tests unitaires
@@ -69,11 +98,13 @@ include(Catch)
 add_executable(asio_tests
     tests/test_core.cpp
     tests/test_video.cpp
+    tests/test_audio.cpp
 )
 
 target_link_libraries(asio_tests
     PRIVATE
         asio_core
+        asio_audio
         asio_render
         asio_video
         Catch2::Catch2WithMain
