@@ -39,12 +39,25 @@ target_link_libraries(asio_core
 
 target_compile_options(asio_core PRIVATE -Wall -Wextra -Wpedantic)
 
+# Module render (interface)
+add_library(asio_render INTERFACE)
+target_include_directories(asio_render INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(asio_render INTERFACE asio_core)
+
+# Module video
+add_library(asio_video STATIC
+    src/video/video_writer.cpp
+)
+
+target_link_libraries(asio_video PUBLIC asio_core)
+target_compile_options(asio_video PRIVATE -Wall -Wextra -Wpedantic)
+
 # Exécutable principal
 add_executable(asio
     src/main.cpp
 )
 
-target_link_libraries(asio PRIVATE asio_core)
+target_link_libraries(asio PRIVATE asio_core asio_render asio_video)
 target_compile_options(asio PRIVATE -Wall -Wextra -Wpedantic)
 
 # Tests unitaires
@@ -55,11 +68,14 @@ include(Catch)
 
 add_executable(asio_tests
     tests/test_core.cpp
+    tests/test_video.cpp
 )
 
 target_link_libraries(asio_tests
     PRIVATE
         asio_core
+        asio_render
+        asio_video
         Catch2::Catch2WithMain
 )
 
