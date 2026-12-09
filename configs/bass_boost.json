@@ -6,24 +6,24 @@
   },
   "audio": {
     "fft_size": 4096,
-    "smoothing": 0.55,
-    "low_max_hz": 180.0,
-    "mid_max_hz": 3200.0
+    "smoothing": 0.50,
+    "low_max_hz": 160.0,
+    "mid_max_hz": 3000.0
   },
   "visual": {
     "shape": "circle",
     "background_color": "#07060D",
     "colors": {
       "low": "#FF1E56",
-      "mid": "#FFAC41",
-      "high": "#32E0C4"
+      "mid": "#FF9F1C",
+      "high": "#2EC4B6"
     },
-    "line_thickness": 6.0,
-    "amplitude": 1.45,
+    "line_thickness": 5.0,
+    "amplitude": 2.0,
     "glow": {
       "enabled": true,
-      "radius": 22,
-      "intensity": 1.25
+      "radius": 20,
+      "intensity": 1.15
     }
   }
 }

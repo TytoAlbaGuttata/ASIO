@@ -6,7 +6,7 @@
   },
   "audio": {
     "fft_size": 2048,
-    "smoothing": 0.85,
+    "smoothing": 0.88,
     "low_max_hz": 250.0,
     "mid_max_hz": 4500.0
   },
@@ -19,7 +19,7 @@
       "high": "#84A59D"
     },
     "line_thickness": 2.5,
-    "amplitude": 0.85,
+    "amplitude": 0.65,
     "glow": {
       "enabled": false,
       "radius": 0,

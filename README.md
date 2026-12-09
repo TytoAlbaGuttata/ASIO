@@ -14,6 +14,7 @@ ASIO analyse le contenu fréquentiel d'un fichier audio (MP3, WAV, FLAC) image p
 
 ## Sommaire
 
+- [Aperçu visuel](#aperçu-visuel)
 - [Présentation du projet](#présentation-du-projet)
 - [Fonctionnalités](#fonctionnalités)
 - [Spécifications techniques](#spécifications-techniques)
@@ -25,6 +26,14 @@ ASIO analyse le contenu fréquentiel d'un fichier audio (MP3, WAV, FLAC) image p
 - [Pistes d'évolution](#pistes-dévolution)
 - [Contribution](#contribution)
 - [Licence](#licence)
+
+---
+
+## Aperçu visuel
+
+| Rendu circulaire (`configs/default.json`) | Impact basses (`configs/bass_boost.json`) | Ondes mates (`configs/minimal_pastel.json`) |
+| :---: | :---: | :---: |
+| ![Aperçu rendu circulaire par défaut](img/preview_default.png) | ![Aperçu rendu circulaire haute amplitude](img/preview_bass.png) | ![Aperçu rendu en ondes mates sans lueur](img/preview_pastel.png) |
 
 ---
 
@@ -106,12 +115,16 @@ ASIO/
 ├── CMakeLists.txt                  # Configuration de compilation et des cibles de test
 ├── README.md                       # Documentation du projet
 ├── .gitignore
+├── img/                            # Aperçus visuels intégrés à la documentation
+│   ├── preview_default.png
+│   ├── preview_bass.png
+│   └── preview_pastel.png
 ├── configs/                        # Préréglages visuels JSON
 │   ├── default.json                # Rendu circulaire équilibré
-│   ├── wave.json                   # Rendu en ondes horizontales empilées
-│   ├── bass_boost.json             # Rendu circulaire haute amplitude et lueur forte
+│   ├── wave.json                   # Rendu en ondes horizontales avec lueur
+│   ├── bass_boost.json             # Rendu circulaire haute amplitude et halo large
 │   ├── minimal_pastel.json         # Ondes horizontales douces sans effet de lueur
-│   └── cyber_fine.json             # Format carré 1080x1080 à réponse rapide
+│   └── cyber_fine.json             # Format carré 1080x1080 à faible amplitude
 ├── include/asio/                   # En-têtes publics organisés par module
 │   ├── core/
 │   │   ├── types.hpp               # Structures centrales (Color, ImageBuffer, AudioData, RenderConfig)
@@ -235,8 +248,9 @@ Générer une vidéo en ondes empilées sans effet de lueur :
 Générer rapidement des aperçus PNG à un instant précis pour comparer les différents préréglages :
 
 ```bash
-./build/asio -i files/demo.mp3 -c configs/bass_boost.json --time 15.5 -o apercu_bass.png
-./build/asio -i files/demo.mp3 -c configs/minimal_pastel.json --time 15.5 -o apercu_pastel.png
+./build/asio -i files/demo.mp3 -c configs/default.json --time 15.5 -o img/preview_default.png
+./build/asio -i files/demo.mp3 -c configs/bass_boost.json --time 15.5 -o img/preview_bass.png
+./build/asio -i files/demo.mp3 -c configs/minimal_pastel.json --time 15.5 -o img/preview_pastel.png
 ./build/asio -i files/demo.mp3 -c configs/cyber_fine.json --frame 450 -o apercu_cyber.png
 ```
 
@@ -258,11 +272,11 @@ Tous les champs du fichier JSON sont optionnels : toute clé absente conserve sa
 
 | Fichier | Forme | Caractéristiques principales |
 | :--- | :--- | :--- |
-| `configs/default.json` | `circle` | Équilibre général (1080p, FFT 2048, lissage `0.75`, halo modéré). |
-| `configs/wave.json` | `line` | Ondes horizontales empilées avec palette chaude/froide contrastée. |
-| `configs/bass_boost.json` | `circle` | Fenêtre FFT `4096`, coupure basse à `180 Hz`, forte amplitude (`1.45`) et halo large. |
-| `configs/minimal_pastel.json` | `line` | Lissage élevé (`0.85`), tracé fin et rendu mat sans effet de lueur. |
-| `configs/cyber_fine.json` | `circle` | Format carré `1080x1080`, fenêtre FFT courte (`1024`) et crêtes fines. |
+| `configs/default.json` | `circle` | Équilibre général (1080p, FFT 2048, amplitude `1.0`, halo modéré). |
+| `configs/wave.json` | `line` | Ondes horizontales empilées à amplitude élevée (`1.45`) avec lueur. |
+| `configs/bass_boost.json` | `circle` | Fenêtre FFT `4096`, coupure basse à `160 Hz`, amplitude `2.0` et halo large. |
+| `configs/minimal_pastel.json` | `line` | Lissage élevé (`0.88`), amplitude douce (`0.65`) et rendu mat sans lueur. |
+| `configs/cyber_fine.json` | `circle` | Format carré `1080x1080`, fenêtre FFT courte (`1024`) et amplitude contenue (`0.55`). |
 
 ```json
 {

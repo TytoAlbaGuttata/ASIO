@@ -14,12 +14,12 @@
     "shape": "circle",
     "background_color": "#050811",
     "colors": {
-      "low": "#7B2CBF",
-      "mid": "#00BBF9",
-      "high": "#00F5D4"
+      "low": "#7209B7",
+      "mid": "#F72585",
+      "high": "#4CC9F0"
     },
     "line_thickness": 2.0,
-    "amplitude": 1.2,
+    "amplitude": 0.55,
     "glow": {
       "enabled": true,
       "radius": 8,
