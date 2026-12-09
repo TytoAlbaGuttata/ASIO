@@ -12,29 +12,18 @@ namespace asio::canvas {
 
 namespace {
 
-constexpr float kMaxCanvasCoordinate =
-    static_cast<float>(std::numeric_limits<int>::max());
+constexpr float kMaxCanvasCoordinate = static_cast<float>(std::numeric_limits<int>::max());
 
 void validate_scalar(float value, const char* name) {
     if (!std::isfinite(value) || std::abs(value) > kMaxCanvasCoordinate) {
-        throw std::invalid_argument(std::string("Canvas value is outside the safe range: ") +
-                                    name);
+        throw std::invalid_argument(std::string("Canvas value is outside the safe range: ") + name);
     }
 }
 
-bool clipped_bounds(double left,
-                    double top,
-                    double right,
-                    double bottom,
-                    int width,
-                    int height,
-                    int& min_x,
-                    int& min_y,
-                    int& max_x,
-                    int& max_y) {
+bool clipped_bounds(double left, double top, double right, double bottom, int width, int height,
+                    int& min_x, int& min_y, int& max_x, int& max_y) {
     if (width <= 0 || height <= 0 || right < 0.0 || bottom < 0.0 ||
-        left > static_cast<double>(width - 1) ||
-        top > static_cast<double>(height - 1)) {
+        left > static_cast<double>(width - 1) || top > static_cast<double>(height - 1)) {
         return false;
     }
 
@@ -57,31 +46,26 @@ void blend_pixel_unchecked(ImageBuffer& buffer, int x, int y, Color color, float
         return;
     }
 
-    const float alpha =
-        (static_cast<float>(color.a) / 255.0f) * std::clamp(coverage, 0.0f, 1.0f);
+    const float alpha = (static_cast<float>(color.a) / 255.0f) * std::clamp(coverage, 0.0f, 1.0f);
     if (alpha <= 0.0f) {
         return;
     }
 
-    const std::size_t idx =
-        (static_cast<std::size_t>(y) * static_cast<std::size_t>(buffer.width) +
-         static_cast<std::size_t>(x)) *
-        4;
+    const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(buffer.width) +
+                             static_cast<std::size_t>(x)) *
+                            4;
     uint8_t* dst = buffer.data() + idx;
 
     const float inv_alpha = 1.0f - alpha;
     dst[0] = static_cast<uint8_t>(
         std::clamp(static_cast<float>(color.r) * alpha + static_cast<float>(dst[0]) * inv_alpha,
-                   0.0f,
-                   255.0f));
+                   0.0f, 255.0f));
     dst[1] = static_cast<uint8_t>(
         std::clamp(static_cast<float>(color.g) * alpha + static_cast<float>(dst[1]) * inv_alpha,
-                   0.0f,
-                   255.0f));
+                   0.0f, 255.0f));
     dst[2] = static_cast<uint8_t>(
         std::clamp(static_cast<float>(color.b) * alpha + static_cast<float>(dst[2]) * inv_alpha,
-                   0.0f,
-                   255.0f));
+                   0.0f, 255.0f));
     dst[3] = 255;
 }
 
@@ -96,11 +80,7 @@ void blend_pixel(ImageBuffer& buffer, int x, int y, Color color, float coverage)
     blend_pixel_unchecked(buffer, x, y, color, coverage);
 }
 
-void draw_ring(ImageBuffer& buffer,
-               float cx,
-               float cy,
-               float radius,
-               float thickness,
+void draw_ring(ImageBuffer& buffer, float cx, float cy, float radius, float thickness,
                Color color) {
     validate_buffer(buffer);
     validate_scalar(cx, "center x");
@@ -115,16 +95,9 @@ void draw_ring(ImageBuffer& buffer,
     const float outer = radius + half_t + 1.0f;
 
     int min_x = 0, min_y = 0, max_x = -1, max_y = -1;
-    if (!clipped_bounds(static_cast<double>(cx) - outer,
-                        static_cast<double>(cy) - outer,
-                        static_cast<double>(cx) + outer,
-                        static_cast<double>(cy) + outer,
-                        buffer.width,
-                        buffer.height,
-                        min_x,
-                        min_y,
-                        max_x,
-                        max_y)) {
+    if (!clipped_bounds(static_cast<double>(cx) - outer, static_cast<double>(cy) - outer,
+                        static_cast<double>(cx) + outer, static_cast<double>(cy) + outer,
+                        buffer.width, buffer.height, min_x, min_y, max_x, max_y)) {
         return;
     }
 
@@ -142,12 +115,7 @@ void draw_ring(ImageBuffer& buffer,
     }
 }
 
-void draw_line(ImageBuffer& buffer,
-               float x0,
-               float y0,
-               float x1,
-               float y1,
-               float thickness,
+void draw_line(ImageBuffer& buffer, float x0, float y0, float x1, float y1, float thickness,
                Color color) {
     validate_buffer(buffer);
     validate_scalar(x0, "line x0");
@@ -166,13 +134,8 @@ void draw_line(ImageBuffer& buffer,
     if (!clipped_bounds(static_cast<double>(std::min(x0, x1)) - pad,
                         static_cast<double>(std::min(y0, y1)) - pad,
                         static_cast<double>(std::max(x0, x1)) + pad,
-                        static_cast<double>(std::max(y0, y1)) + pad,
-                        buffer.width,
-                        buffer.height,
-                        min_x,
-                        min_y,
-                        max_x,
-                        max_y)) {
+                        static_cast<double>(std::max(y0, y1)) + pad, buffer.width, buffer.height,
+                        min_x, min_y, max_x, max_y)) {
         return;
     }
 
@@ -196,11 +159,8 @@ void draw_line(ImageBuffer& buffer,
     }
 }
 
-void fill_stacked_band(ImageBuffer& buffer,
-                       std::span<const float> top_y,
-                       std::span<const float> bottom_y,
-                       Color fill_color,
-                       Color crest_color,
+void fill_stacked_band(ImageBuffer& buffer, std::span<const float> top_y,
+                       std::span<const float> bottom_y, Color fill_color, Color crest_color,
                        float crest_thickness) {
     validate_buffer(buffer);
     validate_scalar(crest_thickness, "crest thickness");
@@ -214,24 +174,22 @@ void fill_stacked_band(ImageBuffer& buffer,
         validate_scalar(value, "bottom coordinate");
     }
 
-    const int max_x = static_cast<int>(std::min(
-        static_cast<std::size_t>(buffer.width), std::min(top_y.size(), bottom_y.size())));
+    const int max_x = static_cast<int>(
+        std::min(static_cast<std::size_t>(buffer.width), std::min(top_y.size(), bottom_y.size())));
     const float half_t = std::max(0.0f, crest_thickness * 0.5f);
 
     for (int x = 0; x < max_x; ++x) {
         const float bot = bottom_y[static_cast<std::size_t>(x)];
         const float top = std::min(bot, top_y[static_cast<std::size_t>(x)]);
 
-        const double raw_y_start =
-            std::floor(static_cast<double>(top) - half_t - 1.0);
+        const double raw_y_start = std::floor(static_cast<double>(top) - half_t - 1.0);
         const double raw_y_end = std::ceil(static_cast<double>(bot) + 1.0);
         if (raw_y_end < 0.0 || raw_y_start > static_cast<double>(buffer.height - 1)) {
             continue;
         }
-        const int y_start =
-            static_cast<int>(std::max(0.0, raw_y_start));
-        const int y_end = static_cast<int>(
-            std::min(static_cast<double>(buffer.height - 1), raw_y_end));
+        const int y_start = static_cast<int>(std::max(0.0, raw_y_start));
+        const int y_end =
+            static_cast<int>(std::min(static_cast<double>(buffer.height - 1), raw_y_end));
 
         for (int y = y_start; y <= y_end; ++y) {
             const float py = static_cast<float>(y) + 0.5f;
@@ -254,14 +212,10 @@ void fill_stacked_band(ImageBuffer& buffer,
     }
 }
 
-void fill_stacked_radial_band(ImageBuffer& buffer,
-                              float cx,
-                              float cy,
+void fill_stacked_radial_band(ImageBuffer& buffer, float cx, float cy,
                               std::span<const float> inner_radii,
-                              std::span<const float> outer_radii,
-                              Color fill_color,
-                              Color crest_color,
-                              float crest_thickness) {
+                              std::span<const float> outer_radii, Color fill_color,
+                              Color crest_color, float crest_thickness) {
     validate_buffer(buffer);
     validate_scalar(cx, "center x");
     validate_scalar(cy, "center y");
@@ -292,16 +246,9 @@ void fill_stacked_radial_band(ImageBuffer& buffer,
     const float bound = max_r + half_t + 1.5f;
 
     int min_x = 0, min_y = 0, max_x = -1, max_y = -1;
-    if (!clipped_bounds(static_cast<double>(cx) - bound,
-                        static_cast<double>(cy) - bound,
-                        static_cast<double>(cx) + bound,
-                        static_cast<double>(cy) + bound,
-                        buffer.width,
-                        buffer.height,
-                        min_x,
-                        min_y,
-                        max_x,
-                        max_y)) {
+    if (!clipped_bounds(static_cast<double>(cx) - bound, static_cast<double>(cy) - bound,
+                        static_cast<double>(cx) + bound, static_cast<double>(cy) + bound,
+                        buffer.width, buffer.height, min_x, min_y, max_x, max_y)) {
         return;
     }
 

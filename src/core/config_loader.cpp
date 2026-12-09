@@ -18,10 +18,8 @@ using Json = nlohmann::json;
 constexpr int kMaxFps = 1000;
 constexpr int kMaxFftSize = 1 << 20;
 constexpr int kMaxGlowRadius = 1024;
-constexpr float kMaxLineThickness =
-    static_cast<float>(std::numeric_limits<int>::max()) / 4.0f;
-constexpr float kMaxGlowIntensity =
-    std::numeric_limits<float>::max() / 256.0f;
+constexpr float kMaxLineThickness = static_cast<float>(std::numeric_limits<int>::max()) / 4.0f;
+constexpr float kMaxGlowIntensity = std::numeric_limits<float>::max() / 256.0f;
 constexpr float kMaxSmoothing = 0.99f;
 constexpr float kMinFrequencyHz = 20.0f;
 constexpr float kMaxFrequencyHz = 20000.0f;
@@ -115,9 +113,9 @@ void ConfigLoader::validate_video(int width, int height, int fps) {
 
 void ConfigLoader::validate(const RenderConfig& config) {
     validate_video(config.width, config.height, config.fps);
-    if (config.fft_size <= 0 || config.fft_size % 2 != 0 ||
-        config.fft_size > kMaxFftSize) {
-        throw std::invalid_argument("FFT size must be a positive even integer no greater than 1048576");
+    if (config.fft_size <= 0 || config.fft_size % 2 != 0 || config.fft_size > kMaxFftSize) {
+        throw std::invalid_argument(
+            "FFT size must be a positive even integer no greater than 1048576");
     }
     if (!std::isfinite(config.smoothing) || config.smoothing < 0.0f ||
         config.smoothing > kMaxSmoothing) {
@@ -132,9 +130,8 @@ void ConfigLoader::validate(const RenderConfig& config) {
         config.line_thickness > kMaxLineThickness) {
         throw std::invalid_argument("Line thickness is outside the safe rendering range");
     }
-    const float max_amplitude =
-        static_cast<float>(std::numeric_limits<int>::max()) /
-        (4.0f * static_cast<float>(std::max(config.width, config.height)));
+    const float max_amplitude = static_cast<float>(std::numeric_limits<int>::max()) /
+                                (4.0f * static_cast<float>(std::max(config.width, config.height)));
     if (!std::isfinite(config.amplitude) || config.amplitude < 0.0f ||
         config.amplitude > max_amplitude) {
         throw std::invalid_argument("Amplitude is outside the safe rendering range");
@@ -145,11 +142,11 @@ void ConfigLoader::validate(const RenderConfig& config) {
         throw std::invalid_argument("Glow radius or intensity is outside its valid range");
     }
     switch (config.shape) {
-        case ShapeType::Circle:
-        case ShapeType::Line:
-            break;
-        default:
-            throw std::invalid_argument("Unknown shape type");
+    case ShapeType::Circle:
+    case ShapeType::Line:
+        break;
+    default:
+        throw std::invalid_argument("Unknown shape type");
     }
 }
 

@@ -7,7 +7,7 @@
 namespace asio {
 
 class AudioLoader {
-public:
+  public:
     static AudioData load(const std::filesystem::path& audio_path, int target_sample_rate = 44100);
 };
 

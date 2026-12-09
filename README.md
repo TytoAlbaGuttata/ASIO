@@ -2,6 +2,7 @@
 
 Générateur en ligne de commande de visualisations audio animées au format MP4 et d'aperçus d'images fixes, écrit en C++20.
 
+![CI](https://github.com/TytoAlbaGuttata/ASIO/actions/workflows/ci.yml/badge.svg)
 ![Standard C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus)
 ![Build CMake](https://img.shields.io/badge/CMake-3.20%2B-064F8C?style=flat-square&logo=cmake)
 ![FFmpeg](https://img.shields.io/badge/FFmpeg-requis-007808?style=flat-square&logo=ffmpeg)
@@ -114,7 +115,11 @@ Toutes les bibliothèques C++ sont récupérées et configurées automatiquement
 ASIO/
 ├── CMakeLists.txt                  # Configuration de compilation et des cibles de test
 ├── README.md                       # Documentation du projet
+├── CHANGELOG.md
+├── .github/workflows/ci.yml
 ├── .gitignore
+├── .gitattributes
+├── .clang-format
 ├── img/                            # Aperçus visuels intégrés à la documentation
 │   ├── preview_default.png
 │   ├── preview_bass.png
@@ -209,6 +214,20 @@ cmake --build build -j
 ```
 
 Les binaires générés se trouvent dans `build/asio` (application) et `build/asio_tests` (suite de tests).
+
+### Installation et packaging
+
+Installer l'exécutable, les configurations et la documentation sur le système :
+
+```bash
+cmake --install build
+```
+
+Générer des archives de distribution (`.tar.gz` et `.zip`) prêtes à être jointes à une release :
+
+```bash
+cpack --config build/CPackConfig.cmake -B dist
+```
 
 ---
 

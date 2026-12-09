@@ -7,7 +7,7 @@
 namespace asio {
 
 class SpectrumAnalyzer {
-public:
+  public:
     static std::vector<SpectrumFrame> analyze(const AudioData& audio, const RenderConfig& config);
 };
 

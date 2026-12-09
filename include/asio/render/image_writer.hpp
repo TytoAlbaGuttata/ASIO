@@ -7,7 +7,7 @@
 namespace asio {
 
 class ImageWriter {
-public:
+  public:
     static void write(const std::filesystem::path& output_path, const ImageBuffer& image);
 };
 

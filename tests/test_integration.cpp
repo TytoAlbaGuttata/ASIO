@@ -17,9 +17,9 @@
 namespace {
 
 std::string probe_streams(const std::filesystem::path& media_path) {
-    const std::string cmd =
-        "ffprobe -v error -show_entries stream=codec_type -of default=noprint_wrappers=1:nokey=1 '" +
-        media_path.string() + "'";
+    const std::string cmd = "ffprobe -v error -show_entries stream=codec_type -of "
+                            "default=noprint_wrappers=1:nokey=1 '" +
+                            media_path.string() + "'";
 
     std::FILE* pipe = popen(cmd.c_str(), "r");
     if (!pipe) {
@@ -64,7 +64,8 @@ TEST_CASE("Full pipeline generates valid MP4 with audio and video streams", "[in
             const std::string cfg_json = std::string(R"({
                 "video": { "width": 320, "height": 180, "fps": 24 },
                 "visual": { "shape": ")") +
-                                         shape_name + R"(", "glow": { "enabled": true, "radius": 4 } }
+                                         shape_name +
+                                         R"(", "glow": { "enabled": true, "radius": 4 } }
             })";
 
             const asio::RenderConfig config = asio::ConfigLoader::load_from_string(cfg_json);

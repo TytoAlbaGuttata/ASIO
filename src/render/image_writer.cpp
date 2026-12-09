@@ -36,8 +36,7 @@ void ImageWriter::write(const std::filesystem::path& output_path, const ImageBuf
     std::ostringstream cmd;
     cmd << "ffmpeg -y -loglevel error"
         << " -f rawvideo -vcodec rawvideo -pix_fmt rgba"
-        << " -s " << image.width << "x" << image.height
-        << " -i - -frames:v 1 "
+        << " -s " << image.width << "x" << image.height << " -i - -frames:v 1 "
         << detail::shell_escape_path(output_path);
 
     std::unique_ptr<std::FILE, PipeCloser> pipe(popen(cmd.str().c_str(), "w"));

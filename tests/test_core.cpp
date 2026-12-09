@@ -46,9 +46,9 @@ TEST_CASE("ImageBuffer rejects negative dimensions", "[core][image]") {
 }
 
 TEST_CASE("ImageBuffer rejects overflowing dimensions and inconsistent storage", "[core][image]") {
-    REQUIRE_THROWS_AS(asio::ImageBuffer(std::numeric_limits<int>::max(),
-                                        std::numeric_limits<int>::max()),
-                      std::length_error);
+    REQUIRE_THROWS_AS(
+        asio::ImageBuffer(std::numeric_limits<int>::max(), std::numeric_limits<int>::max()),
+        std::length_error);
 
     asio::ImageBuffer buffer(2, 2);
     buffer.pixels.pop_back();
@@ -104,7 +104,8 @@ TEST_CASE("ConfigLoader loads from file and validates constraints", "[core][conf
     REQUIRE(loaded.fps == 24);
     std::filesystem::remove(tmp_cfg);
 
-    REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_file("missing_config.json"), std::runtime_error);
+    REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_file("missing_config.json"),
+                      std::runtime_error);
     REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"visual":{"shape":"triangle"}})"),
                       std::invalid_argument);
     REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"video":{"width":1921}})"),

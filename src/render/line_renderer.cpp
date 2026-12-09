@@ -14,15 +14,10 @@ namespace asio {
 
 namespace {
 
-std::vector<float> build_smooth_wave_thickness(int width,
-                                               int control_points,
-                                               std::size_t seed,
-                                               float base_thickness,
-                                               float max_spike_height,
-                                               float band_energy,
-                                               const std::vector<float>& bins,
-                                               std::size_t bin_start,
-                                               std::size_t bin_end) {
+std::vector<float> build_smooth_wave_thickness(int width, int control_points, std::size_t seed,
+                                               float base_thickness, float max_spike_height,
+                                               float band_energy, const std::vector<float>& bins,
+                                               std::size_t bin_start, std::size_t bin_end) {
     const int n = std::max(6, control_points);
     std::vector<float> ctrl(static_cast<std::size_t>(n), base_thickness);
 
@@ -33,15 +28,14 @@ std::vector<float> build_smooth_wave_thickness(int width,
 
         // Alternance organique entre crêtes et creux de hauteurs variées
         const bool is_crest = (i % 2 == 1);
-        const float macro =
-            0.75f + 0.25f * std::sin(u * 3.0f * std::numbers::pi_v<float> + static_cast<float>(seed));
-        const float contour = is_crest
-                                  ? (0.65f + 0.35f * macro)
-                                  : (0.18f + 0.22f * std::cos(u * 5.0f * std::numbers::pi_v<float>));
+        const float macro = 0.75f + 0.25f * std::sin(u * 3.0f * std::numbers::pi_v<float> +
+                                                     static_cast<float>(seed));
+        const float contour =
+            is_crest ? (0.65f + 0.35f * macro)
+                     : (0.18f + 0.22f * std::cos(u * 5.0f * std::numbers::pi_v<float>));
 
         const float shaped = std::pow(std::clamp(spec, 0.0f, 1.2f), 1.25f);
-        ctrl[static_cast<std::size_t>(i)] =
-            base_thickness + max_spike_height * shaped * contour;
+        ctrl[static_cast<std::size_t>(i)] = base_thickness + max_spike_height * shaped * contour;
     }
 
     // Interpolation Catmull-Rom pour des pics arrondis et continus
@@ -59,8 +53,7 @@ std::vector<float> build_smooth_wave_thickness(int width,
         const float p3 = ctrl[static_cast<std::size_t>(std::min(n - 1, idx + 2))];
 
         profile[static_cast<std::size_t>(x)] =
-            std::max(base_thickness * 0.85f,
-                     render_detail::catmull_rom(p0, p1, p2, p3, frac));
+            std::max(base_thickness * 0.85f, render_detail::catmull_rom(p0, p1, p2, p3, frac));
     }
 
     return profile;
@@ -68,8 +61,7 @@ std::vector<float> build_smooth_wave_thickness(int width,
 
 } // namespace
 
-void LineRenderer::render(const SpectrumFrame& frame,
-                          const RenderConfig& config,
+void LineRenderer::render(const SpectrumFrame& frame, const RenderConfig& config,
                           ImageBuffer& target) {
     render_detail::validate_render_input(frame, config, target);
     target.clear(config.background_color);
@@ -85,37 +77,13 @@ void LineRenderer::render(const SpectrumFrame& frame,
     const float punch_lift = h * 0.095f * frame.punch * amp;
 
     const auto low_thick = build_smooth_wave_thickness(
-        w,
-        42,
-        1,
-        h * 0.085f + punch_lift,
-        h * 0.23f * amp,
-        frame.low,
-        frame.bins,
-        0,
-        low_end);
+        w, 42, 1, h * 0.085f + punch_lift, h * 0.23f * amp, frame.low, frame.bins, 0, low_end);
 
-    const auto mid_thick = build_smooth_wave_thickness(
-        w,
-        58,
-        5,
-        h * 0.075f,
-        h * 0.21f * amp,
-        frame.mid,
-        frame.bins,
-        low_end,
-        mid_end);
+    const auto mid_thick = build_smooth_wave_thickness(w, 58, 5, h * 0.075f, h * 0.21f * amp,
+                                                       frame.mid, frame.bins, low_end, mid_end);
 
     const auto high_thick = build_smooth_wave_thickness(
-        w,
-        74,
-        11,
-        h * 0.055f,
-        h * 0.19f * amp,
-        frame.high,
-        frame.bins,
-        mid_end,
-        total_bins);
+        w, 74, 11, h * 0.055f, h * 0.19f * amp, frame.high, frame.bins, mid_end, total_bins);
 
     std::vector<float> y_floor(static_cast<std::size_t>(w), h);
     std::vector<float> y_low(static_cast<std::size_t>(w));
@@ -131,34 +99,25 @@ void LineRenderer::render(const SpectrumFrame& frame,
 
     const float crest_w = std::max(1.5f, config.line_thickness * 0.45f);
 
-    canvas::fill_stacked_band(target,
-                              y_low,
-                              y_floor,
+    canvas::fill_stacked_band(target, y_low, y_floor,
                               render_detail::scale_color(config.low_color, 0.88f),
-                              render_detail::scale_color(config.low_color, 1.15f),
-                              crest_w);
-    canvas::fill_stacked_band(target,
-                              y_mid,
-                              y_low,
+                              render_detail::scale_color(config.low_color, 1.15f), crest_w);
+    canvas::fill_stacked_band(target, y_mid, y_low,
                               render_detail::scale_color(config.mid_color, 0.88f),
-                              render_detail::scale_color(config.mid_color, 1.15f),
-                              crest_w);
-    canvas::fill_stacked_band(target,
-                              y_high,
-                              y_mid,
+                              render_detail::scale_color(config.mid_color, 1.15f), crest_w);
+    canvas::fill_stacked_band(target, y_high, y_mid,
                               render_detail::scale_color(config.high_color, 0.88f),
-                              render_detail::scale_color(config.high_color, 1.15f),
-                              crest_w);
+                              render_detail::scale_color(config.high_color, 1.15f), crest_w);
 }
 
 std::unique_ptr<IRenderer> create_renderer(ShapeType shape) {
     switch (shape) {
-        case ShapeType::Circle:
-            return std::make_unique<CircleRenderer>();
-        case ShapeType::Line:
-            return std::make_unique<LineRenderer>();
-        default:
-            return std::make_unique<CircleRenderer>();
+    case ShapeType::Circle:
+        return std::make_unique<CircleRenderer>();
+    case ShapeType::Line:
+        return std::make_unique<LineRenderer>();
+    default:
+        return std::make_unique<CircleRenderer>();
     }
 }
 

@@ -26,7 +26,7 @@ struct CliParseResult {
 };
 
 class CliParser {
-public:
+  public:
     static CliParseResult parse(int argc, const char* const* argv);
     static std::string usage();
 };

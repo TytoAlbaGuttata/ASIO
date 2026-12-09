@@ -7,11 +7,10 @@
 namespace asio {
 
 class IRenderer {
-public:
+  public:
     virtual ~IRenderer() = default;
 
-    virtual void render(const SpectrumFrame& frame,
-                        const RenderConfig& config,
+    virtual void render(const SpectrumFrame& frame, const RenderConfig& config,
                         ImageBuffer& target) = 0;
 };
 

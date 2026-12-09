@@ -10,11 +10,8 @@
 namespace asio {
 
 class VideoWriter {
-public:
-    VideoWriter(const std::filesystem::path& output_path,
-                int width,
-                int height,
-                int fps,
+  public:
+    VideoWriter(const std::filesystem::path& output_path, int width, int height, int fps,
                 const std::optional<std::filesystem::path>& audio_path = std::nullopt);
 
     ~VideoWriter() noexcept;
@@ -27,14 +24,11 @@ public:
     void write_frame(const ImageBuffer& frame);
     void close();
 
-    static std::string build_ffmpeg_command(
-        const std::filesystem::path& output_path,
-        int width,
-        int height,
-        int fps,
-        const std::optional<std::filesystem::path>& audio_path = std::nullopt);
+    static std::string
+    build_ffmpeg_command(const std::filesystem::path& output_path, int width, int height, int fps,
+                         const std::optional<std::filesystem::path>& audio_path = std::nullopt);
 
-private:
+  private:
     int width_ = 0;
     int height_ = 0;
     std::FILE* pipe_ = nullptr;

@@ -1,7 +1,7 @@
 #include "asio/audio/spectrum_analyzer.hpp"
 
-#include "audio_validation.hpp"
 #include "asio/core/config_loader.hpp"
+#include "audio_validation.hpp"
 #include "pocketfft_hdronly.h"
 
 #include <algorithm>
@@ -43,8 +43,7 @@ float compute_band_energy(float sum_sq, float peak, int count, float gain) {
     return std::clamp(shaped, 0.0f, 1.0f);
 }
 
-std::vector<float> extract_log_spectrum(const std::vector<float>& linear_bins,
-                                        float bin_hz,
+std::vector<float> extract_log_spectrum(const std::vector<float>& linear_bins, float bin_hz,
                                         float max_freq_hz) {
     std::vector<float> log_bins(kLogBins, 0.0f);
     if (linear_bins.empty() || bin_hz <= 0.0f) {
@@ -114,8 +113,7 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
 
     const pocketfft::shape_t shape{static_cast<std::size_t>(nfft)};
     const pocketfft::stride_t stride_in{static_cast<std::ptrdiff_t>(sizeof(float))};
-    const pocketfft::stride_t stride_out{
-        static_cast<std::ptrdiff_t>(sizeof(std::complex<float>))};
+    const pocketfft::stride_t stride_out{static_cast<std::ptrdiff_t>(sizeof(std::complex<float>))};
 
     const std::vector<float> window = make_hann_window(nfft);
     std::vector<float> windowed_input(static_cast<std::size_t>(nfft), 0.0f);
@@ -148,8 +146,7 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
 
     for (std::size_t f = 0; f < total_frames; ++f) {
         // Milieu temporel de la frame affichée pour une synchronisation exacte
-        const double timestamp =
-            (static_cast<double>(f) + 0.5) / static_cast<double>(config.fps);
+        const double timestamp = (static_cast<double>(f) + 0.5) / static_cast<double>(config.fps);
         const double center_value = timestamp * static_cast<double>(audio.sample_rate);
         if (!std::isfinite(center_value) ||
             center_value >= static_cast<double>(std::numeric_limits<long long>::max()) -
@@ -161,18 +158,14 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
 
         for (int i = 0; i < nfft; ++i) {
             const long long idx = start + i;
-            const float sample =
-                (idx >= 0 && idx < total_samples) ? audio.samples[static_cast<std::size_t>(idx)] : 0.0f;
-            windowed_input[static_cast<std::size_t>(i)] = sample * window[static_cast<std::size_t>(i)];
+            const float sample = (idx >= 0 && idx < total_samples)
+                                     ? audio.samples[static_cast<std::size_t>(idx)]
+                                     : 0.0f;
+            windowed_input[static_cast<std::size_t>(i)] =
+                sample * window[static_cast<std::size_t>(i)];
         }
 
-        pocketfft::r2c(shape,
-                       stride_in,
-                       stride_out,
-                       0,
-                       true,
-                       windowed_input.data(),
-                       fft_out.data(),
+        pocketfft::r2c(shape, stride_in, stride_out, 0, true, windowed_input.data(), fft_out.data(),
                        1.0f);
 
         float low_sq = 0.0f, low_peak = 0.0f;
@@ -238,7 +231,8 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
             extract_log_spectrum(linear_bins, bin_hz, static_cast<float>(audio.sample_rate) * 0.5f);
         for (int b = 0; b < kLogBins; ++b) {
             const auto idx = static_cast<std::size_t>(b);
-            prev_bins[idx] = (f == 0) ? log_bins[idx] : smooth_asymmetric(prev_bins[idx], log_bins[idx]);
+            prev_bins[idx] =
+                (f == 0) ? log_bins[idx] : smooth_asymmetric(prev_bins[idx], log_bins[idx]);
         }
 
         SpectrumFrame frame;

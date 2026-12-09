@@ -163,13 +163,8 @@ TEST_CASE("Unknown renderer values explicitly select the circle renderer", "[ren
 
 TEST_CASE("Canvas rejects non-finite drawing coordinates", "[render][canvas]") {
     asio::ImageBuffer buffer(8, 8);
-    REQUIRE_THROWS_AS(
-        asio::canvas::draw_line(buffer,
-                                0.0f,
-                                0.0f,
-                                std::numeric_limits<float>::infinity(),
-                                1.0f,
-                                1.0f,
-                                {}),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(asio::canvas::draw_line(buffer, 0.0f, 0.0f,
+                                              std::numeric_limits<float>::infinity(), 1.0f, 1.0f,
+                                              {}),
+                      std::invalid_argument);
 }

@@ -37,8 +37,7 @@ Color Color::from_hex(std::string_view hex) {
     return color;
 }
 
-ImageBuffer::ImageBuffer(int w, int h, Color fill)
-    : width(w), height(h) {
+ImageBuffer::ImageBuffer(int w, int h, Color fill) : width(w), height(h) {
     pixels.resize(byte_size_for_dimensions(w, h));
     clear(fill);
 }
@@ -89,8 +88,9 @@ void ImageBuffer::set_pixel(int x, int y, Color color) {
     if (x < 0 || x >= width || y < 0 || y >= height) {
         return;
     }
-    const std::size_t idx =
-        (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4;
+    const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                             static_cast<std::size_t>(x)) *
+                            4;
     pixels[idx] = color.r;
     pixels[idx + 1] = color.g;
     pixels[idx + 2] = color.b;
@@ -102,14 +102,10 @@ Color ImageBuffer::get_pixel(int x, int y) const {
     if (x < 0 || x >= width || y < 0 || y >= height) {
         return Color{0, 0, 0, 0};
     }
-    const std::size_t idx =
-        (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4;
-    return Color{
-        pixels[idx],
-        pixels[idx + 1],
-        pixels[idx + 2],
-        pixels[idx + 3]
-    };
+    const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                             static_cast<std::size_t>(x)) *
+                            4;
+    return Color{pixels[idx], pixels[idx + 1], pixels[idx + 2], pixels[idx + 3]};
 }
 
 } // namespace asio

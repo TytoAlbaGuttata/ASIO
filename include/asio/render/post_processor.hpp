@@ -5,7 +5,7 @@
 namespace asio {
 
 class PostProcessor {
-public:
+  public:
     static void apply_glow(ImageBuffer& buffer, const RenderConfig& config);
 };
 

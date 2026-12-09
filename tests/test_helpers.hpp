@@ -13,9 +13,7 @@
 
 namespace asio::test_helpers {
 
-inline AudioData make_sine(float frequency_hz,
-                           float duration_sec,
-                           int sample_rate = 44100,
+inline AudioData make_sine(float frequency_hz, float duration_sec, int sample_rate = 44100,
                            float amplitude = 0.8f) {
     AudioData data;
     data.sample_rate = sample_rate;

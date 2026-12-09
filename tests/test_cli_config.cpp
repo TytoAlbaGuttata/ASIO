@@ -6,16 +6,9 @@
 #include <vector>
 
 TEST_CASE("CliParser parses all flags and help option", "[cli]") {
-    const std::vector<const char*> args = {"asio",
-                                           "-i",
-                                           "track.mp3",
-                                           "-o",
-                                           "out.mp4",
-                                           "-c",
-                                           "configs/default.json",
-                                           "-s",
-                                           "line",
-                                           "--no-glow"};
+    const std::vector<const char*> args = {
+        "asio", "-i",   "track.mp3", "-o", "out.mp4", "-c", "configs/default.json",
+        "-s",   "line", "--no-glow"};
 
     const auto res = asio::CliParser::parse(static_cast<int>(args.size()), args.data());
     REQUIRE_FALSE(res.help_requested);
@@ -51,8 +44,7 @@ TEST_CASE("CliParser handles single-frame options and default extensions", "[cli
     REQUIRE(time_res.options.output_path == "output.png");
 
     const std::vector<const char*> png_args = {"asio", "-i", "track.mp3", "-o", "preview.png"};
-    const auto png_res =
-        asio::CliParser::parse(static_cast<int>(png_args.size()), png_args.data());
+    const auto png_res = asio::CliParser::parse(static_cast<int>(png_args.size()), png_args.data());
     REQUIRE(png_res.options.single_frame);
     REQUIRE_FALSE(png_res.options.frame_index.has_value());
     REQUIRE_FALSE(png_res.options.timestamp_sec.has_value());
@@ -68,8 +60,8 @@ TEST_CASE("CliParser rejects missing or invalid arguments", "[cli]") {
     REQUIRE_THROWS_AS(asio::CliParser::parse(static_cast<int>(bad_shape.size()), bad_shape.data()),
                       std::invalid_argument);
 
-    const std::vector<const char*> both_frame_time = {
-        "asio", "-i", "a.mp3", "--frame", "10", "--time", "1.0"};
+    const std::vector<const char*> both_frame_time = {"asio", "-i",     "a.mp3", "--frame",
+                                                      "10",   "--time", "1.0"};
     REQUIRE_THROWS_AS(
         asio::CliParser::parse(static_cast<int>(both_frame_time.size()), both_frame_time.data()),
         std::invalid_argument);

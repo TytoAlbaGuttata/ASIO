@@ -36,20 +36,21 @@ double parse_timestamp(std::string_view sv) {
 
 bool has_image_extension(const std::filesystem::path& path) {
     std::string ext = path.extension().string();
-    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp";
 }
 
 } // namespace
 
 std::string CliParser::usage() {
-    return "Usage: asio -i <audio_file> [-o <output>] [-c <config.json>] [--shape circle|line] [--no-glow] [--frame <n> | --time <sec>]\n"
+    return "Usage: asio -i <audio_file> [-o <output>] [-c <config.json>] [--shape circle|line] "
+           "[--no-glow] [--frame <n> | --time <sec>]\n"
            "\n"
            "Options:\n"
            "  -i, --input <path>     Input audio file (.mp3, .wav, .flac)\n"
-           "  -o, --output <path>    Output file (default: output.mp4, or output.png in single-frame mode)\n"
+           "  -o, --output <path>    Output file (default: output.mp4, or output.png in "
+           "single-frame mode)\n"
            "  -c, --config <path>    JSON configuration file\n"
            "  -s, --shape <type>     Override visual shape (circle or line)\n"
            "      --frame <index>    Render a single frame by 0-based index\n"

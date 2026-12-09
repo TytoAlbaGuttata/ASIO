@@ -62,8 +62,8 @@ int main(int argc, char* argv[]) {
                 }
                 target_idx = *opts.frame_index;
             } else if (opts.timestamp_sec) {
-                const double duration_sec =
-                    static_cast<double>(audio.samples.size()) / static_cast<double>(audio.sample_rate);
+                const double duration_sec = static_cast<double>(audio.samples.size()) /
+                                            static_cast<double>(audio.sample_rate);
                 if (*opts.timestamp_sec > duration_sec) {
                     throw std::out_of_range("Timestamp exceeds audio duration");
                 }
@@ -80,16 +80,18 @@ int main(int argc, char* argv[]) {
             asio::ImageWriter::write(opts.output_path, buffer);
             const auto t3 = Clock::now();
 
-            const double audio_ms = std::chrono::duration<double, std::milli>(t_audio_1 - t_audio_0).count();
-            const double fft_ms = std::chrono::duration<double, std::milli>(t_fft_1 - t_fft_0).count();
+            const double audio_ms =
+                std::chrono::duration<double, std::milli>(t_audio_1 - t_audio_0).count();
+            const double fft_ms =
+                std::chrono::duration<double, std::milli>(t_fft_1 - t_fft_0).count();
             const double render_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
             const double glow_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
             const double write_ms = std::chrono::duration<double, std::milli>(t3 - t2).count();
             const double total_ms = std::chrono::duration<double, std::milli>(t3 - t_start).count();
 
-            std::cout << std::fixed << std::setprecision(2)
-                      << "Exported " << opts.output_path.string() << " (frame " << target_idx
-                      << "/" << frames.size() << " @ " << frames[target_idx].timestamp << "s, "
+            std::cout << std::fixed << std::setprecision(2) << "Exported "
+                      << opts.output_path.string() << " (frame " << target_idx << "/"
+                      << frames.size() << " @ " << frames[target_idx].timestamp << "s, "
                       << config.width << "x" << config.height << ")\n"
                       << "  Audio decode : " << audio_ms << " ms\n"
                       << "  FFT analysis : " << fft_ms << " ms\n"
@@ -101,8 +103,8 @@ int main(int argc, char* argv[]) {
         }
 
         // 3b. Rendu et encodage vidéo complet
-        asio::VideoWriter writer(
-            opts.output_path, config.width, config.height, config.fps, opts.input_audio);
+        asio::VideoWriter writer(opts.output_path, config.width, config.height, config.fps,
+                                 opts.input_audio);
 
         double render_ms = 0.0;
         double glow_ms = 0.0;
@@ -124,16 +126,18 @@ int main(int argc, char* argv[]) {
         writer.close();
         const auto t_render_1 = Clock::now();
 
-        const double audio_ms = std::chrono::duration<double, std::milli>(t_audio_1 - t_audio_0).count();
+        const double audio_ms =
+            std::chrono::duration<double, std::milli>(t_audio_1 - t_audio_0).count();
         const double fft_ms = std::chrono::duration<double, std::milli>(t_fft_1 - t_fft_0).count();
-        const double total_ms = std::chrono::duration<double, std::milli>(t_render_1 - t_start).count();
-        const double video_sec = static_cast<double>(frames.size()) / static_cast<double>(config.fps);
+        const double total_ms =
+            std::chrono::duration<double, std::milli>(t_render_1 - t_start).count();
+        const double video_sec =
+            static_cast<double>(frames.size()) / static_cast<double>(config.fps);
         const double realtime_ratio = (total_ms > 0.0) ? (video_sec * 1000.0) / total_ms : 0.0;
 
-        std::cout << std::fixed << std::setprecision(2)
-                  << "Exported " << opts.output_path.string() << " (" << frames.size()
-                  << " frames, " << config.width << "x" << config.height << " @ " << config.fps
-                  << " fps)\n"
+        std::cout << std::fixed << std::setprecision(2) << "Exported " << opts.output_path.string()
+                  << " (" << frames.size() << " frames, " << config.width << "x" << config.height
+                  << " @ " << config.fps << " fps)\n"
                   << "  Audio decode : " << audio_ms << " ms\n"
                   << "  FFT analysis : " << fft_ms << " ms\n"
                   << "  Shape render : " << render_ms << " ms\n"

@@ -13,12 +13,9 @@
 
 namespace asio {
 
-std::string VideoWriter::build_ffmpeg_command(
-    const std::filesystem::path& output_path,
-    int width,
-    int height,
-    int fps,
-    const std::optional<std::filesystem::path>& audio_path) {
+std::string
+VideoWriter::build_ffmpeg_command(const std::filesystem::path& output_path, int width, int height,
+                                  int fps, const std::optional<std::filesystem::path>& audio_path) {
     ConfigLoader::validate_video(width, height, fps);
     if (output_path.empty()) {
         throw std::invalid_argument("Output path cannot be empty");
@@ -34,9 +31,7 @@ std::string VideoWriter::build_ffmpeg_command(
     std::ostringstream cmd;
     cmd << "ffmpeg -y -loglevel error"
         << " -f rawvideo -vcodec rawvideo -pix_fmt rgba"
-        << " -s " << width << "x" << height
-        << " -r " << fps
-        << " -i -";
+        << " -s " << width << "x" << height << " -r " << fps << " -i -";
 
     if (audio_path.has_value() && !audio_path->empty()) {
         cmd << " -i " << detail::shell_escape_path(*audio_path)
@@ -50,10 +45,7 @@ std::string VideoWriter::build_ffmpeg_command(
     return cmd.str();
 }
 
-VideoWriter::VideoWriter(const std::filesystem::path& output_path,
-                         int width,
-                         int height,
-                         int fps,
+VideoWriter::VideoWriter(const std::filesystem::path& output_path, int width, int height, int fps,
                          const std::optional<std::filesystem::path>& audio_path)
     : width_(width), height_(height) {
     const std::string command = build_ffmpeg_command(output_path, width, height, fps, audio_path);
@@ -71,9 +63,7 @@ VideoWriter::~VideoWriter() noexcept {
 }
 
 VideoWriter::VideoWriter(VideoWriter&& other) noexcept
-    : width_(other.width_),
-      height_(other.height_),
-      pipe_(std::exchange(other.pipe_, nullptr)) {}
+    : width_(other.width_), height_(other.height_), pipe_(std::exchange(other.pipe_, nullptr)) {}
 
 VideoWriter& VideoWriter::operator=(VideoWriter&& other) noexcept {
     if (this != &other) {

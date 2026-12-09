@@ -13,15 +13,11 @@ namespace asio {
 
 namespace {
 
-std::vector<float> build_smooth_radial_thickness(int angular_samples,
-                                                 int control_points,
-                                                 std::size_t seed,
-                                                 float base_thickness,
-                                                 float max_spike_height,
-                                                 float band_energy,
+std::vector<float> build_smooth_radial_thickness(int angular_samples, int control_points,
+                                                 std::size_t seed, float base_thickness,
+                                                 float max_spike_height, float band_energy,
                                                  const std::vector<float>& bins,
-                                                 std::size_t bin_start,
-                                                 std::size_t bin_end) {
+                                                 std::size_t bin_start, std::size_t bin_end) {
     // Nombre pair pour alterner crêtes et creux sans couture au bouclage 2*pi
     const int n = std::max(8, (control_points / 2) * 2);
     std::vector<float> ctrl(static_cast<std::size_t>(n), base_thickness);
@@ -34,16 +30,14 @@ std::vector<float> build_smooth_radial_thickness(int angular_samples,
             render_detail::sample_spectrum(band_energy, bins, bin_start, bin_end, i, seed);
 
         const bool is_crest = (i % 2 == 1);
-        const float macro =
-            0.72f + 0.28f * std::sin(angle * 2.0f + static_cast<float>(seed)) *
-                        std::cos(angle * 3.0f);
-        const float contour = is_crest
-                                  ? (0.65f + 0.35f * macro)
-                                  : (0.18f + 0.20f * std::cos(angle * 3.0f + static_cast<float>(seed)));
+        const float macro = 0.72f + 0.28f * std::sin(angle * 2.0f + static_cast<float>(seed)) *
+                                        std::cos(angle * 3.0f);
+        const float contour =
+            is_crest ? (0.65f + 0.35f * macro)
+                     : (0.18f + 0.20f * std::cos(angle * 3.0f + static_cast<float>(seed)));
 
         const float shaped = std::pow(std::clamp(spec, 0.0f, 1.2f), 1.25f);
-        ctrl[static_cast<std::size_t>(i)] =
-            base_thickness + max_spike_height * shaped * contour;
+        ctrl[static_cast<std::size_t>(i)] = base_thickness + max_spike_height * shaped * contour;
     }
 
     // Spline Catmull-Rom périodique autour du cercle complet
@@ -62,8 +56,7 @@ std::vector<float> build_smooth_radial_thickness(int angular_samples,
         const float p3 = ctrl[(idx + 2) % un];
 
         profile[static_cast<std::size_t>(i)] =
-            std::max(base_thickness * 0.85f,
-                     render_detail::catmull_rom(p0, p1, p2, p3, frac));
+            std::max(base_thickness * 0.85f, render_detail::catmull_rom(p0, p1, p2, p3, frac));
     }
 
     return profile;
@@ -71,8 +64,7 @@ std::vector<float> build_smooth_radial_thickness(int angular_samples,
 
 } // namespace
 
-void CircleRenderer::render(const SpectrumFrame& frame,
-                            const RenderConfig& config,
+void CircleRenderer::render(const SpectrumFrame& frame, const RenderConfig& config,
                             ImageBuffer& target) {
     render_detail::validate_render_input(frame, config, target);
     target.clear(config.background_color);
@@ -90,40 +82,19 @@ void CircleRenderer::render(const SpectrumFrame& frame,
     const float punch_px = min_dim * 0.05f * frame.punch * amp;
 
     // 1. Disque central : basses
-    const auto low_thick = build_smooth_radial_thickness(
-        kAngularSamples,
-        28,
-        1,
-        min_dim * 0.075f + punch_px,
-        min_dim * 0.065f * amp,
-        frame.low,
-        frame.bins,
-        0,
-        low_end);
+    const auto low_thick =
+        build_smooth_radial_thickness(kAngularSamples, 28, 1, min_dim * 0.075f + punch_px,
+                                      min_dim * 0.065f * amp, frame.low, frame.bins, 0, low_end);
 
     // 2. Couronne intermédiaire : médiums (épaisseur renforcée pour rester bien visible)
-    const auto mid_thick = build_smooth_radial_thickness(
-        kAngularSamples,
-        40,
-        5,
-        min_dim * 0.075f,
-        min_dim * 0.070f * amp,
-        frame.mid,
-        frame.bins,
-        low_end,
-        mid_end);
+    const auto mid_thick = build_smooth_radial_thickness(kAngularSamples, 40, 5, min_dim * 0.075f,
+                                                         min_dim * 0.070f * amp, frame.mid,
+                                                         frame.bins, low_end, mid_end);
 
     // 3. Couronne externe : aigus
-    const auto high_thick = build_smooth_radial_thickness(
-        kAngularSamples,
-        52,
-        11,
-        min_dim * 0.055f,
-        min_dim * 0.075f * amp,
-        frame.high,
-        frame.bins,
-        mid_end,
-        total_bins);
+    const auto high_thick = build_smooth_radial_thickness(kAngularSamples, 52, 11, min_dim * 0.055f,
+                                                          min_dim * 0.075f * amp, frame.high,
+                                                          frame.bins, mid_end, total_bins);
 
     std::vector<float> r_low(kAngularSamples);
     std::vector<float> r_mid(kAngularSamples);
@@ -138,32 +109,17 @@ void CircleRenderer::render(const SpectrumFrame& frame,
 
     const float crest_w = std::max(1.5f, config.line_thickness * 0.45f);
 
-    canvas::fill_stacked_radial_band(target,
-                                     cx,
-                                     cy,
-                                     {},
-                                     r_low,
+    canvas::fill_stacked_radial_band(target, cx, cy, {}, r_low,
                                      render_detail::scale_color(config.low_color, 0.88f),
-                                     render_detail::scale_color(config.low_color, 1.15f),
-                                     crest_w);
+                                     render_detail::scale_color(config.low_color, 1.15f), crest_w);
 
-    canvas::fill_stacked_radial_band(target,
-                                     cx,
-                                     cy,
-                                     r_low,
-                                     r_mid,
+    canvas::fill_stacked_radial_band(target, cx, cy, r_low, r_mid,
                                      render_detail::scale_color(config.mid_color, 0.88f),
-                                     render_detail::scale_color(config.mid_color, 1.15f),
-                                     crest_w);
+                                     render_detail::scale_color(config.mid_color, 1.15f), crest_w);
 
-    canvas::fill_stacked_radial_band(target,
-                                     cx,
-                                     cy,
-                                     r_mid,
-                                     r_high,
+    canvas::fill_stacked_radial_band(target, cx, cy, r_mid, r_high,
                                      render_detail::scale_color(config.high_color, 0.88f),
-                                     render_detail::scale_color(config.high_color, 1.15f),
-                                     crest_w);
+                                     render_detail::scale_color(config.high_color, 1.15f), crest_w);
 }
 
 } // namespace asio

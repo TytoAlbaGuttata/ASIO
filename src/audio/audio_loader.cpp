@@ -2,8 +2,8 @@
 
 #include "asio/audio/audio_loader.hpp"
 
-#include "audio_validation.hpp"
 #include "../core/shell_escape.hpp"
+#include "audio_validation.hpp"
 
 #include <algorithm>
 #include <array>
@@ -41,10 +41,8 @@ AudioData AudioLoader::load(const std::filesystem::path& audio_path, int target_
 
     std::ostringstream cmd;
     cmd << "ffmpeg -v error"
-        << " -i " << detail::shell_escape_path(audio_path)
-        << " -f f32le -acodec pcm_f32le -ac 1"
-        << " -ar " << target_sample_rate
-        << " -";
+        << " -i " << detail::shell_escape_path(audio_path) << " -f f32le -acodec pcm_f32le -ac 1"
+        << " -ar " << target_sample_rate << " -";
 
     std::unique_ptr<std::FILE, PipeCloser> pipe(popen(cmd.str().c_str(), "r"));
     if (!pipe) {

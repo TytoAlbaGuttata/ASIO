@@ -1,0 +1,15 @@
+# Journal des modifications
+
+Toutes les modifications notables de ce projet sont documentées dans ce fichier.
+
+## [0.1.0] - 2026-12-09
+
+### Ajouté
+- Pipeline séquentiel complet en C++20 (`core`, `audio`, `render`, `video`, `cli`).
+- Décodage audio via FFmpeg et analyse spectrale logarithmique sur 128 bandes avec PocketFFT.
+- Détection d'impacts transitoires sur les basses fréquences (`punch`) et suivi d'enveloppe asymétrique.
+- Deux moteurs de rendu en aires pleines empilées (`circle` et `line`) lissées par splines de Catmull-Rom et anticrénelage SDF.
+- Post-traitement lumineux (`glow`) par flou gaussien séparable en deux passes.
+- Export vidéo MP4 (H.264 / AAC) synchronisé et export d'images fixes (`--frame`, `--time`).
+- Chargement et validation stricte des configurations JSON avec cinq préréglages dans `configs/`.
+- Suite de tests unitaires et d'intégration avec Catch2 et CTest.

@@ -115,6 +115,28 @@ add_executable(asio
 target_link_libraries(asio PRIVATE asio_core asio_audio asio_render asio_video asio_cli)
 target_compile_options(asio PRIVATE -Wall -Wextra -Wpedantic)
 
+# Installation et packaging
+include(GNUInstallDirs)
+
+install(TARGETS asio
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+install(DIRECTORY configs/
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/asio/configs
+)
+
+install(FILES README.md CHANGELOG.md
+    DESTINATION ${CMAKE_INSTALL_DOCDIR}
+)
+
+set(CPACK_PACKAGE_NAME "asio")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Audio spectrum image orchestrator")
+set(CPACK_GENERATOR "TGZ;ZIP")
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+include(CPack)
+
 # Tests unitaires
 enable_testing()
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
