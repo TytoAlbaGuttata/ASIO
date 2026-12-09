@@ -1,29 +1,98 @@
-#include "asio/core/types.hpp"
+#include "asio/audio/audio_loader.hpp"
+#include "asio/audio/spectrum_analyzer.hpp"
+#include "asio/cli/cli.hpp"
+#include "asio/core/config_loader.hpp"
+#include "asio/render/post_processor.hpp"
+#include "asio/render/renderer.hpp"
 #include "asio/video/video_writer.hpp"
 
-#include <cmath>
+#include <chrono>
+#include <exception>
+#include <iomanip>
 #include <iostream>
 
-int main() {
-    asio::RenderConfig config;
-    config.width = 1280;
-    config.height = 720;
-    config.fps = 60;
+int main(int argc, char* argv[]) {
+    try {
+        const auto parsed = asio::CliParser::parse(argc, argv);
+        if (parsed.help_requested) {
+            std::cout << asio::CliParser::usage();
+            return 0;
+        }
 
-    asio::ImageBuffer buffer(config.width, config.height, config.background_color);
-    asio::VideoWriter writer("test_output.mp4", config.width, config.height, config.fps);
+        const auto& opts = parsed.options;
+        asio::RenderConfig config = opts.config_path
+                                        ? asio::ConfigLoader::load_from_file(*opts.config_path)
+                                        : asio::RenderConfig{};
 
-    const int total_frames = config.fps * 2;
-    for (int f = 0; f < total_frames; ++f) {
-        const float t = static_cast<float>(f) / static_cast<float>(total_frames);
-        const auto r = static_cast<uint8_t>(127.5f * (1.0f + std::sin(t * 6.283185f)));
-        const auto b = static_cast<uint8_t>(127.5f * (1.0f + std::cos(t * 6.283185f)));
+        if (opts.shape_override) {
+            config.shape = *opts.shape_override;
+        }
+        if (opts.disable_glow) {
+            config.glow_enabled = false;
+        }
+        asio::ConfigLoader::validate(config);
 
-        buffer.clear(asio::Color{r, 40, b, 255});
-        writer.write_frame(buffer);
+        using Clock = std::chrono::steady_clock;
+        const auto t_start = Clock::now();
+
+        // 1. Décodage audio
+        const auto t_audio_0 = Clock::now();
+        const asio::AudioData audio = asio::AudioLoader::load(opts.input_audio);
+        const auto t_audio_1 = Clock::now();
+
+        // 2. Analyse fréquentielle (FFT)
+        const auto t_fft_0 = Clock::now();
+        const auto frames = asio::SpectrumAnalyzer::analyze(audio, config);
+        const auto t_fft_1 = Clock::now();
+
+        // 3. Rendu et encodage vidéo
+        const auto t_render_0 = Clock::now();
+        const auto renderer = asio::create_renderer(config.shape);
+        asio::ImageBuffer buffer(config.width, config.height, config.background_color);
+        asio::VideoWriter writer(
+            opts.output_video, config.width, config.height, config.fps, opts.input_audio);
+
+        double render_ms = 0.0;
+        double glow_ms = 0.0;
+        double encode_ms = 0.0;
+
+        for (const auto& frame : frames) {
+            const auto t0 = Clock::now();
+            renderer->render(frame, config, buffer);
+            const auto t1 = Clock::now();
+            asio::PostProcessor::apply_glow(buffer, config);
+            const auto t2 = Clock::now();
+            writer.write_frame(buffer);
+            const auto t3 = Clock::now();
+
+            render_ms += std::chrono::duration<double, std::milli>(t1 - t0).count();
+            glow_ms += std::chrono::duration<double, std::milli>(t2 - t1).count();
+            encode_ms += std::chrono::duration<double, std::milli>(t3 - t2).count();
+        }
+        writer.close();
+        const auto t_render_1 = Clock::now();
+
+        const double audio_ms = std::chrono::duration<double, std::milli>(t_audio_1 - t_audio_0).count();
+        const double fft_ms = std::chrono::duration<double, std::milli>(t_fft_1 - t_fft_0).count();
+        const double total_ms = std::chrono::duration<double, std::milli>(t_render_1 - t_start).count();
+        const double video_sec = static_cast<double>(frames.size()) / static_cast<double>(config.fps);
+        const double realtime_ratio = (total_ms > 0.0) ? (video_sec * 1000.0) / total_ms : 0.0;
+
+        std::cout << std::fixed << std::setprecision(2)
+                  << "Exported " << opts.output_video.string() << " (" << frames.size()
+                  << " frames, " << config.width << "x" << config.height << " @ " << config.fps
+                  << " fps)\n"
+                  << "  Audio decode : " << audio_ms << " ms\n"
+                  << "  FFT analysis : " << fft_ms << " ms\n"
+                  << "  Shape render : " << render_ms << " ms\n"
+                  << "  Glow effect  : " << glow_ms << " ms\n"
+                  << "  Video encode : " << encode_ms << " ms\n"
+                  << "  Total        : " << total_ms << " ms (" << realtime_ratio
+                  << "x realtime)\n";
+
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << '\n';
+        return 1;
     }
-
-    writer.close();
-    std::cout << "Generated test_output.mp4 (" << total_frames << " frames)\n";
-    return 0;
 }

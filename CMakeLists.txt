@@ -34,6 +34,7 @@ FetchContent_MakeAvailable(nlohmann_json Catch2 pocketfft)
 # Module core
 add_library(asio_core STATIC
     src/core/types.cpp
+    src/core/config_loader.cpp
 )
 
 target_include_directories(asio_core
@@ -92,12 +93,25 @@ add_library(asio_video STATIC
 target_link_libraries(asio_video PUBLIC asio_core)
 target_compile_options(asio_video PRIVATE -Wall -Wextra -Wpedantic)
 
+# Module cli
+add_library(asio_cli STATIC
+    src/cli/cli.cpp
+)
+
+target_include_directories(asio_cli
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(asio_cli PUBLIC asio_core)
+target_compile_options(asio_cli PRIVATE -Wall -Wextra -Wpedantic)
+
 # Exécutable principal
 add_executable(asio
     src/main.cpp
 )
 
-target_link_libraries(asio PRIVATE asio_core asio_audio asio_render asio_video)
+target_link_libraries(asio PRIVATE asio_core asio_audio asio_render asio_video asio_cli)
 target_compile_options(asio PRIVATE -Wall -Wextra -Wpedantic)
 
 # Tests unitaires
@@ -111,6 +125,7 @@ add_executable(asio_tests
     tests/test_video.cpp
     tests/test_audio.cpp
     tests/test_render.cpp
+    tests/test_cli_config.cpp
 )
 
 target_link_libraries(asio_tests
@@ -119,6 +134,7 @@ target_link_libraries(asio_tests
         asio_audio
         asio_render
         asio_video
+        asio_cli
         Catch2::Catch2WithMain
 )
 
