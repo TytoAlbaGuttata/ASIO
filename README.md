@@ -1,2 +1,311 @@
-# ASIO
-Accelerated Sound-to-Image Orchestrator)
+# ASIO – Audio spectrum image orchestrator 
+Générateur en ligne de commande de visualisations audio animées au format MP4, écrit en C++20.
+
+![Standard C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus)
+![Build CMake](https://img.shields.io/badge/CMake-3.20%2B-064F8C?style=flat-square&logo=cmake)
+![FFmpeg](https://img.shields.io/badge/FFmpeg-requis-007808?style=flat-square&logo=ffmpeg)
+![Tests Catch2](https://img.shields.io/badge/tests-Catch2%20v3-2E8B57?style=flat-square)
+![Statut](https://img.shields.io/badge/statut-v0.1.0-informational?style=flat-square)
+
+ASIO analyse le contenu fréquentiel d'un fichier audio (MP3, WAV, FLAC) image par image et génère une vidéo H.264 synchronisée dans laquelle trois bandes de fréquences (basses, médiums, aigus) pilotent des formes géométriques pleines et empilées.
+
+---
+
+## Sommaire
+
+- [Présentation du projet](#présentation-du-projet)
+- [Fonctionnalités](#fonctionnalités)
+- [Spécifications techniques](#spécifications-techniques)
+- [Choix techniques et dépendances](#choix-techniques-et-dépendances)
+- [Architecture du dépôt](#architecture-du-dépôt)
+- [Prérequis et installation](#prérequis-et-installation)
+- [Utilisation](#utilisation)
+- [Tests et validation](#tests-et-validation)
+- [Pistes d'évolution](#pistes-dévolution)
+- [Contribution](#contribution)
+- [Licence](#licence)
+
+---
+
+## Présentation du projet
+
+ASIO transforme une piste audio en animation vidéo paramétrable depuis le terminal, sans interface graphique ni dépendance à des ressources externes. Le logiciel est conçu autour d'un pipeline linéaire découpé en modules indépendants (`core`, `audio`, `render`, `video`, `cli`) qui communiquent uniquement par des structures de données simples en mémoire.
+
+Cette séparation garantit que chaque étape (décodage du signal, transformée de Fourier, tracé des formes, post-traitement et encodage vidéo) peut être testée isolément et étendue (ajout de nouveaux moteurs de rendu ou de nouveaux filtres) sans modifier le reste de l'application.
+
+---
+
+## Fonctionnalités
+
+- **Analyse spectrale synchronisée :** découpage du signal audio centré sur chaque image vidéo, fenêtrage de Hann, extraction d'un spectre logarithmique sur 128 bandes (25 Hz à 16 kHz) et calcul d'énergie sur trois bandes configurables (`low`, `mid`, `high`).
+- **Détection d'impacts :** suivi d'enveloppe asymétrique (attaque rapide, relâchement progressif) couplé à un détecteur de transitoires sur les basses fréquences pour accentuer les percussions.
+- **Deux modes de rendu en aires pleines empilées :**
+  - `circle` : trois couches radiales concentriques où l'expansion des basses repousse les couronnes des médiums et des aigus.
+  - `line` : trois couches horizontales cumulatives empilées depuis le bas de l'image.
+- **Courbes lissées :** interpolation par splines de Catmull-Rom sur des sommets spectraux répartis sur toute la largeur ou le périmètre, avec anticrénelage par fonction de distance signée (SDF).
+- **Post-traitement lumineux :** effet de lueur (*glow*) par flou gaussien séparable en deux passes avec rayon et intensité réglables.
+- **Configuration hybride :** paramétrage complet par fichier JSON avec possibilité de surcharger les options principales directement en ligne de commande.
+- **Export MP4 prêt à diffuser :** encodage vidéo H.264 (`yuv420p`) et audio AAC avec réalignement temporel automatique des flux.
+
+---
+
+## Spécifications techniques
+
+### Étapes du pipeline
+
+| Étape | Entrée | Sortie | Traitement principal |
+| :--- | :--- | :--- | :--- |
+| 1. Décodage audio | Fichier audio (`.mp3`, `.wav`, `.flac`) | `AudioData` (`float` mono, 44,1 kHz) | Conversion PCM 32 bits via sous-processus FFmpeg |
+| 2. Analyse FFT | `AudioData` + `RenderConfig` | `std::vector<SpectrumFrame>` | FFT réelle, échelle logarithmique, lissage asymétrique et détection de transitoires |
+| 3. Rendu géométrique | `SpectrumFrame` + `RenderConfig` | `ImageBuffer` (RGBA 8 bits) | Évaluation des profils Catmull-Rom et remplissage SDF anticrénelé |
+| 4. Post-traitement | `ImageBuffer` + `RenderConfig` | `ImageBuffer` (RGBA 8 bits) | Convolution gaussienne séparable et composition additive |
+| 5. Encodage vidéo | Flux `ImageBuffer` + piste audio | Fichier `.mp4` | Encodage `libx264` (CRF 18) et muxage AAC 192 kbps via pipe FFmpeg |
+
+### Paramètres et bornes
+
+| Paramètre | Plage valide |
+| --- | --- |
+| Dimensions vidéo (`width`, `height`) | Entiers pairs positifs jusqu'à 16 384 px (plafond à 16 mégapixels au total) |
+| Fréquence d'images (`fps`) | `1` à `1000` |
+| Fréquence d'échantillonnage audio | `40` Hz à `768 000` Hz |
+| Taille de fenêtre FFT (`fft_size`) | Entier pair positif jusqu'à `1 048 576` ($2^{20}$) |
+| Coupures fréquentielles (`low_max_hz`, `mid_max_hz`) | `20` Hz à `20 000` Hz (inférieures à la fréquence de Nyquist) |
+| Lissage (`smoothing`) | `[0.0, 0.99]` |
+| Rayon de lueur (`glow.radius`) | `0` à `1024`|
+
+### Paramètres par défaut
+
+- **Vidéo :** 1920 x 1080 pixels, 60 images par seconde, format de pixels interne RGBA contigu (4 octets par pixel).
+- **Audio :** fréquence d'échantillonnage interne de 44 100 Hz, fenêtre FFT de 2048 échantillons, coupures fréquentielles à 250 Hz (basses/médiums) et 4000 Hz (médiums/aigus).
+- **Sortie :** conteneur MP4 compatible avec les lecteurs standards (QuickTime, navigateurs web, VLC).
+
+---
+
+## Choix techniques et dépendances
+
+Toutes les bibliothèques C++ sont récupérées et configurées automatiquement par CMake via `FetchContent` lors de la première compilation.
+
+| Outil / Bibliothèque | Version | Rôle | Justification |
+| :--- | :--- | :--- | :--- |
+| **C++20** | ISO/IEC 14882:2020 | Langage principal | Gestion mémoire déterministe (RAII), `std::span`, `std::filesystem` et constantes mathématiques standardisées. |
+| **CMake** | 3.20+ | Système de compilation | Découpage modulaire en bibliothèques statiques, gestion automatique des dépendances et intégration native avec CTest. |
+| **PocketFFT** | branche `cpp` | Transformée de Fourier | Bibliothèque C++ *header-only* légère, précise et sans fichier de configuration CMake tiers susceptible d'introduire des avertissements. |
+| **nlohmann/json** | v3.11.3 | Lecture de configuration | Syntaxe claire, gestion fine des valeurs par défaut et validation explicite des types. |
+| **FFmpeg / ffprobe** | 6.0+ (système) | Décodage audio et encodage MP4 | Prise en charge universelle des codecs audio en entrée et encodage H.264/AAC fiable via flux POSIX sans liaison complexe de bibliothèques C. |
+| **Catch2** | v3.7.1 | Tests unitaires et d'intégration | Découverte automatique des cas de test dans CTest et assertions expressives sur les valeurs flottantes. |
+
+---
+
+## Architecture du dépôt
+
+```text
+ASIO/
+├── CMakeLists.txt                  # Configuration de compilation et des cibles de test
+├── README.md                       # Documentation du projet
+├── .gitignore
+├── configs/                        # Préréglages visuels JSON
+│   ├── default.json                # Configuration circulaire par défaut
+│   └── wave.json                   # Configuration en ondes horizontales empilées
+├── include/asio/                   # En-têtes publics organisés par module
+│   ├── core/
+│   │   ├── types.hpp               # Structures centrales (Color, ImageBuffer, AudioData, RenderConfig)
+│   │   └── config_loader.hpp       # Chargement et validation des fichiers JSON
+│   ├── audio/
+│   │   ├── audio_loader.hpp        # Extraction PCM via FFmpeg
+│   │   └── spectrum_analyzer.hpp   # Analyse FFT et extraction des bandes d'énergie
+│   ├── render/
+│   │   ├── renderer.hpp            # Interface abstraite IRenderer et fabrique
+│   │   ├── canvas.hpp              # Primitives de dessin SDF et remplissage d'aires
+│   │   ├── circle_renderer.hpp     # Rendu radial concentrique
+│   │   ├── line_renderer.hpp       # Rendu en couches horizontales
+│   │   └── post_processor.hpp      # Effet de lueur gaussien
+│   ├── video/
+│   │   └── video_writer.hpp        # Encodage vidéo par pipe vers FFmpeg
+│   └── cli/
+│       └── cli.hpp                 # Analyse des arguments de la ligne de commande
+├── src/                            # Implémentations (.cpp) et utilitaires internes
+│   ├── main.cpp                    # Orchestration du pipeline et mesure des temps d'exécution
+│   ├── core/
+│   │   ├── types.cpp
+│   │   ├── config_loader.cpp
+│   │   └── shell_escape.hpp        # Échappement sécurisé des chemins pour les sous-processus
+│   ├── audio/
+│   │   ├── audio_loader.cpp
+│   │   ├── spectrum_analyzer.cpp
+│   │   └── audio_validation.hpp    # Validation de la fréquence d'échantillonnage
+│   ├── render/
+│   │   ├── canvas.cpp
+│   │   ├── circle_renderer.cpp
+│   │   ├── line_renderer.cpp
+│   │   ├── post_processor.cpp
+│   │   └── render_utils.hpp        # Utilitaires partagés de rendu et validation des frames
+│   ├── video/
+│   │   └── video_writer.cpp
+│   └── cli/
+│       └── cli.cpp
+└── tests/                          # Suite de tests unitaires et d'intégration
+    ├── test_helpers.hpp            # Génération synthétique de signaux et fichiers WAV
+    ├── test_core.cpp
+    ├── test_audio.cpp
+    ├── test_render.cpp
+    ├── test_video.cpp
+    ├── test_cli_config.cpp
+    └── test_integration.cpp
+```
+
+---
+
+## Prérequis et installation
+
+### Prérequis système
+
+- **Compilateur C++20 :** AppleClang 15+, Clang 15+ ou GCC 12+.
+- **CMake :** version 3.20 ou supérieure.
+- **FFmpeg :** accessible dans le `PATH` système (fournit `ffmpeg` et `ffprobe`).
+- **Connexion internet** lors de la première configuration CMake pour télécharger les dépendances via `FetchContent`.
+
+Installation des outils sous macOS via Homebrew :
+
+```bash
+brew install cmake ffmpeg
+```
+
+Installation des outils sous Ubuntu / Debian :
+
+```bash
+sudo apt update && sudo apt install -y build-essential cmake ffmpeg git
+```
+
+### Compilation
+
+Compiler impérativement en mode `Release` afin d'activer les optimisations du compilateur sur les boucles de rendu pixel par pixel :
+
+```bash
+git clone <url-du-depot>
+cd ASIO
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+```
+
+Les binaires générés se trouvent dans `build/asio` (application) et `build/asio_tests` (suite de tests).
+
+---
+
+## Utilisation
+
+### Syntaxe de la ligne de commande
+
+```bash
+./build/asio -i <fichier_audio> [-o <sortie.mp4>] [-c <config.json>] [-s circle|line] [--no-glow]
+```
+
+| Option | Forme longue | Description | Valeur par défaut |
+| :--- | :--- | :--- | :--- |
+| `-i <chemin>` | `--input <chemin>` | Fichier audio en entrée (obligatoire) | — |
+| `-o <chemin>` | `--output <chemin>` | Chemin du fichier MP4 généré | `output.mp4` |
+| `-c <chemin>` | `--config <chemin>` | Fichier de configuration JSON | Valeurs internes |
+| `-s <forme>` | `--shape <forme>` | Force la forme visuelle (`circle` ou `line`) | Selon JSON (`circle`) |
+| — | `--no-glow` | Désactive le post-traitement lumineux | Activé |
+| `-h` | `--help` | Affiche l'aide du programme | — |
+
+### Exemples d'exécution
+
+Générer une vidéo avec le rendu circulaire par défaut :
+
+```bash
+./build/asio -i musique.mp3 -c configs/default.json -o visualisation_cercle.mp4
+```
+
+Générer un rendu en ondes empilées sans effet de lueur :
+
+```bash
+./build/asio -i musique.wav -c configs/wave.json --no-glow -o visualisation_onde.mp4
+```
+
+À la fin du traitement, le programme affiche le détail du temps passé dans chaque module :
+
+```text
+Exported visualisation_cercle.mp4 (5160 frames, 1920x1080 @ 60 fps)
+  Audio decode : 142.30 ms
+  FFT analysis : 89.45 ms
+  Shape render : 18420.10 ms
+  Glow effect  : 42310.80 ms
+  Video encode : 6120.40 ms
+  Total        : 67083.05 ms (1.28x realtime)
+```
+
+### Structure du fichier de configuration JSON
+
+Tous les champs sont optionnels : toute clé absente conserve sa valeur par défaut. Les dimensions vidéo doivent être des entiers pairs positifs (contrainte du format `yuv420p` en H.264).
+
+```json
+{
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  },
+  "audio": {
+    "fft_size": 2048,
+    "smoothing": 0.75,
+    "low_max_hz": 250.0,
+    "mid_max_hz": 4000.0
+  },
+  "visual": {
+    "shape": "circle",
+    "background_color": "#0D0D12",
+    "colors": {
+      "low": "#FF3366",
+      "mid": "#33FF99",
+      "high": "#3399FF"
+    },
+    "line_thickness": 4.0,
+    "amplitude": 1.0,
+    "glow": {
+      "enabled": true,
+      "radius": 12,
+      "intensity": 0.8
+    }
+  }
+}
+```
+
+---
+
+## Tests et validation
+
+Le projet embarque une suite de tests automatisés écrite avec Catch2, sans aucun fichier binaire stocké dans le dépôt : les signaux sinusoïdaux et fichiers WAV temporaires sont générés dynamiquement pendant l'exécution.
+
+Exécuter l'ensemble des tests :
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+Couverture actuelle :
+
+- **`core` :** conversion des couleurs hexadécimales RGB/RGBA, gestion des bornes de `ImageBuffer`, chargement et validation des règles JSON.
+- **`audio` :** isolation des trois bandes fréquentielles sur ondes pures (100 Hz, 1000 Hz, 8000 Hz), réponse au silence, détection des impacts de basses et décodage de fichiers WAV.
+- **`render` :** mélange alpha des pixels, remplissage des aires empilées, déplacement des couches supérieures lors d'un pic de basses et diffusion lumineuse du `PostProcessor`.
+- **`video` et `cli` :** construction des commandes FFmpeg, écriture de flux vidéo, sémantique de déplacement (`move`) et validation des arguments du terminal.
+- **`integration` :** exécution complète du pipeline sur signal composite jusqu'à la vérification des flux vidéo H.264 et audio AAC via `ffprobe`.
+
+---
+
+## Pistes d'évolution
+
+- Ajout de nouveaux moteurs de rendu (barres spectrales, grille symétrique) en implémentant l'interface `asio::IRenderer`.
+- Prise en charge de dégradés de couleurs verticaux ou radiaux à l'intérieur de chaque aire empilée.
+- Export d'images fixes de prévisualisation au format PNG à un instant donné de la piste audio.
+
+---
+
+## Contribution
+
+Ce dépôt correspond à un projet personnel et académique. Les contributions externes, *pull requests* et demandes d'ajout de fonctionnalités ne sont pas acceptées.
+
+---
+
+## Licence
+
+Aucune licence open source n'est actuellement attribuée à ce projet. Sauf mention contraire ultérieure, tous les droits sont réservés et la réutilisation ou redistribution du code sans autorisation explicite n'est pas autorisée.
