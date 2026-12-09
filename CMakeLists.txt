@@ -126,6 +126,7 @@ add_executable(asio_tests
     tests/test_audio.cpp
     tests/test_render.cpp
     tests/test_cli_config.cpp
+    tests/test_integration.cpp
 )
 
 target_link_libraries(asio_tests
