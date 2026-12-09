@@ -68,10 +68,21 @@ target_compile_definitions(asio_audio PRIVATE POCKETFFT_NO_MULTITHREADING)
 target_link_libraries(asio_audio PUBLIC asio_core)
 target_compile_options(asio_audio PRIVATE -Wall -Wextra -Wpedantic)
 
-# Module render (interface)
-add_library(asio_render INTERFACE)
-target_include_directories(asio_render INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(asio_render INTERFACE asio_core)
+# Module render
+add_library(asio_render STATIC
+    src/render/canvas.cpp
+    src/render/circle_renderer.cpp
+    src/render/line_renderer.cpp
+    src/render/post_processor.cpp
+)
+
+target_include_directories(asio_render
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(asio_render PUBLIC asio_core)
+target_compile_options(asio_render PRIVATE -Wall -Wextra -Wpedantic)
 
 # Module video
 add_library(asio_video STATIC
@@ -99,6 +110,7 @@ add_executable(asio_tests
     tests/test_core.cpp
     tests/test_video.cpp
     tests/test_audio.cpp
+    tests/test_render.cpp
 )
 
 target_link_libraries(asio_tests
