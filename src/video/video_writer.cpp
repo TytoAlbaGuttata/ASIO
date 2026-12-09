@@ -2,6 +2,10 @@
 
 #include "asio/video/video_writer.hpp"
 
+#include "../core/shell_escape.hpp"
+
+#include "asio/core/config_loader.hpp"
+
 #include <sstream>
 #include <stdexcept>
 #include <sys/wait.h>
@@ -9,39 +13,23 @@
 
 namespace asio {
 
-namespace {
-
-std::string shell_escape(const std::filesystem::path& path) {
-    const std::string raw = path.string();
-    std::string escaped = "'";
-    for (char c : raw) {
-        if (c == '\'') {
-            escaped += "'\\''";
-        } else {
-            escaped += c;
-        }
-    }
-    escaped += "'";
-    return escaped;
-}
-
-} // namespace
-
 std::string VideoWriter::build_ffmpeg_command(
     const std::filesystem::path& output_path,
     int width,
     int height,
     int fps,
     const std::optional<std::filesystem::path>& audio_path) {
-    if (width <= 0 || height <= 0 || width % 2 != 0 || height % 2 != 0) {
-        throw std::invalid_argument("Video dimensions must be positive even integers");
-    }
-    if (fps <= 0) {
-        throw std::invalid_argument("FPS must be positive");
-    }
+    ConfigLoader::validate_video(width, height, fps);
     if (output_path.empty()) {
         throw std::invalid_argument("Output path cannot be empty");
     }
+    if (output_path.native().find(std::filesystem::path::value_type{}) !=
+            std::filesystem::path::string_type::npos ||
+        (audio_path && audio_path->native().find(std::filesystem::path::value_type{}) !=
+                           std::filesystem::path::string_type::npos)) {
+        throw std::invalid_argument("Video or audio path contains a null character");
+    }
+    ImageBuffer::byte_size_for_dimensions(width, height);
 
     std::ostringstream cmd;
     cmd << "ffmpeg -y -loglevel error"
@@ -51,13 +39,13 @@ std::string VideoWriter::build_ffmpeg_command(
         << " -i -";
 
     if (audio_path.has_value() && !audio_path->empty()) {
-        cmd << " -i " << shell_escape(*audio_path)
+        cmd << " -i " << detail::shell_escape_path(*audio_path)
             << " -af aresample=async=1:first_pts=0"
             << " -c:a aac -b:a 192k -shortest";
     }
 
     cmd << " -c:v libx264 -pix_fmt yuv420p -preset fast -crf 18 "
-        << shell_escape(output_path);
+        << detail::shell_escape_path(output_path);
 
     return cmd.str();
 }
@@ -106,6 +94,7 @@ void VideoWriter::write_frame(const ImageBuffer& frame) {
     if (frame.width != width_ || frame.height != height_) {
         throw std::invalid_argument("Frame dimensions do not match VideoWriter configuration");
     }
+    frame.validate();
 
     const std::size_t written = std::fwrite(frame.data(), 1, frame.byte_size(), pipe_);
     if (written != frame.byte_size()) {

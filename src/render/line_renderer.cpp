@@ -2,6 +2,7 @@
 
 #include "asio/render/canvas.hpp"
 #include "asio/render/circle_renderer.hpp"
+#include "render_utils.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,23 +13,6 @@
 namespace asio {
 
 namespace {
-
-Color scale_color(Color c, float factor) {
-    auto scale = [factor](uint8_t channel) -> uint8_t {
-        return static_cast<uint8_t>(
-            std::clamp(static_cast<float>(channel) * factor, 0.0f, 255.0f));
-    };
-    return Color{scale(c.r), scale(c.g), scale(c.b), 255};
-}
-
-float catmull_rom(float p0, float p1, float p2, float p3, float t) {
-    const float t2 = t * t;
-    const float t3 = t2 * t;
-    return 0.5f * ((2.0f * p1) +
-                   (-p0 + p2) * t +
-                   (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2 +
-                   (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
-}
 
 std::vector<float> build_smooth_wave_thickness(int width,
                                                int control_points,
@@ -42,19 +26,10 @@ std::vector<float> build_smooth_wave_thickness(int width,
     const int n = std::max(6, control_points);
     std::vector<float> ctrl(static_cast<std::size_t>(n), base_thickness);
 
-    const bool has_bins = !bins.empty() && bin_end > bin_start;
-    const std::size_t span = has_bins ? (bin_end - bin_start) : 1;
-
     for (int i = 0; i < n; ++i) {
         const float u = static_cast<float>(i) / static_cast<float>(n - 1);
-
-        // Distribution non répétitive des fréquences sur toute la largeur
-        float spec = band_energy;
-        if (has_bins) {
-            const std::size_t stride = (span > 7) ? 7 : 1;
-            const std::size_t offset = (static_cast<std::size_t>(i) * stride + seed) % span;
-            spec = 0.30f * band_energy + 0.70f * bins[bin_start + offset];
-        }
+        const float spec =
+            render_detail::sample_spectrum(band_energy, bins, bin_start, bin_end, i, seed);
 
         // Alternance organique entre crêtes et creux de hauteurs variées
         const bool is_crest = (i % 2 == 1);
@@ -84,7 +59,8 @@ std::vector<float> build_smooth_wave_thickness(int width,
         const float p3 = ctrl[static_cast<std::size_t>(std::min(n - 1, idx + 2))];
 
         profile[static_cast<std::size_t>(x)] =
-            std::max(base_thickness * 0.85f, catmull_rom(p0, p1, p2, p3, frac));
+            std::max(base_thickness * 0.85f,
+                     render_detail::catmull_rom(p0, p1, p2, p3, frac));
     }
 
     return profile;
@@ -95,6 +71,7 @@ std::vector<float> build_smooth_wave_thickness(int width,
 void LineRenderer::render(const SpectrumFrame& frame,
                           const RenderConfig& config,
                           ImageBuffer& target) {
+    render_detail::validate_render_input(frame, config, target);
     target.clear(config.background_color);
 
     const int w = target.width;
@@ -103,7 +80,7 @@ void LineRenderer::render(const SpectrumFrame& frame,
 
     const std::size_t total_bins = frame.bins.size();
     const std::size_t low_end = total_bins / 4;
-    const std::size_t mid_end = (total_bins * 2) / 3;
+    const std::size_t mid_end = (total_bins / 3) * 2 + ((total_bins % 3) * 2) / 3;
 
     const float punch_lift = h * 0.095f * frame.punch * amp;
 
@@ -157,20 +134,20 @@ void LineRenderer::render(const SpectrumFrame& frame,
     canvas::fill_stacked_band(target,
                               y_low,
                               y_floor,
-                              scale_color(config.low_color, 0.88f),
-                              scale_color(config.low_color, 1.15f),
+                              render_detail::scale_color(config.low_color, 0.88f),
+                              render_detail::scale_color(config.low_color, 1.15f),
                               crest_w);
     canvas::fill_stacked_band(target,
                               y_mid,
                               y_low,
-                              scale_color(config.mid_color, 0.88f),
-                              scale_color(config.mid_color, 1.15f),
+                              render_detail::scale_color(config.mid_color, 0.88f),
+                              render_detail::scale_color(config.mid_color, 1.15f),
                               crest_w);
     canvas::fill_stacked_band(target,
                               y_high,
                               y_mid,
-                              scale_color(config.high_color, 0.88f),
-                              scale_color(config.high_color, 1.15f),
+                              render_detail::scale_color(config.high_color, 0.88f),
+                              render_detail::scale_color(config.high_color, 1.15f),
                               crest_w);
 }
 
@@ -180,8 +157,9 @@ std::unique_ptr<IRenderer> create_renderer(ShapeType shape) {
             return std::make_unique<CircleRenderer>();
         case ShapeType::Line:
             return std::make_unique<LineRenderer>();
+        default:
+            return std::make_unique<CircleRenderer>();
     }
-    return std::make_unique<CircleRenderer>();
 }
 
 } // namespace asio

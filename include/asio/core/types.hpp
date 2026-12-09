@@ -26,6 +26,9 @@ struct ImageBuffer {
     ImageBuffer() = default;
     ImageBuffer(int w, int h, Color fill = {});
 
+    static std::size_t byte_size_for_dimensions(int w, int h);
+
+    void validate() const;
     void clear(Color color);
     void set_pixel(int x, int y, Color color);
     Color get_pixel(int x, int y) const;

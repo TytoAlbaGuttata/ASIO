@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 
 TEST_CASE("Color::from_hex parses valid RGB and RGBA strings", "[core][color]") {
@@ -42,6 +43,17 @@ TEST_CASE("ImageBuffer initializes, reads, writes and bounds-checks pixels", "[c
 
 TEST_CASE("ImageBuffer rejects negative dimensions", "[core][image]") {
     REQUIRE_THROWS_AS(asio::ImageBuffer(-1, 10), std::invalid_argument);
+}
+
+TEST_CASE("ImageBuffer rejects overflowing dimensions and inconsistent storage", "[core][image]") {
+    REQUIRE_THROWS_AS(asio::ImageBuffer(std::numeric_limits<int>::max(),
+                                        std::numeric_limits<int>::max()),
+                      std::length_error);
+
+    asio::ImageBuffer buffer(2, 2);
+    buffer.pixels.pop_back();
+    REQUIRE_THROWS_AS(buffer.validate(), std::logic_error);
+    REQUIRE_THROWS_AS(buffer.clear({}), std::logic_error);
 }
 
 TEST_CASE("ConfigLoader parses valid JSON and defaults missing fields", "[core][config]") {
@@ -102,4 +114,24 @@ TEST_CASE("ConfigLoader loads from file and validates constraints", "[core][conf
     REQUIRE_THROWS_AS(
         asio::ConfigLoader::load_from_string(R"({"audio":{"low_max_hz":500,"mid_max_hz":300}})"),
         std::invalid_argument);
+    REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"video":[]})"),
+                      std::invalid_argument);
+    REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"video":{"width":1e100}})"),
+                      std::invalid_argument);
+
+    asio::RenderConfig extreme;
+    extreme.amplitude = std::numeric_limits<float>::max();
+    REQUIRE_THROWS_AS(asio::ConfigLoader::validate(extreme), std::invalid_argument);
+
+    extreme = asio::RenderConfig{};
+    extreme.smoothing = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE_THROWS_AS(asio::ConfigLoader::validate(extreme), std::invalid_argument);
+
+    extreme = asio::RenderConfig{};
+    extreme.smoothing = 0.995f;
+    REQUIRE_THROWS_AS(asio::ConfigLoader::validate(extreme), std::invalid_argument);
+
+    extreme = asio::RenderConfig{};
+    extreme.glow_radius = 1025;
+    REQUIRE_THROWS_AS(asio::ConfigLoader::validate(extreme), std::invalid_argument);
 }

@@ -1,11 +1,15 @@
 #include "asio/audio/spectrum_analyzer.hpp"
 
+#include "audio_validation.hpp"
+#include "asio/core/config_loader.hpp"
 #include "pocketfft_hdronly.h"
 
 #include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -78,17 +82,25 @@ std::vector<float> extract_log_spectrum(const std::vector<float>& linear_bins,
 
 std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
                                                      const RenderConfig& config) {
-    if (audio.sample_rate <= 0) {
-        throw std::invalid_argument("Audio sample rate must be positive");
-    }
-    if (config.fps <= 0) {
-        throw std::invalid_argument("Video FPS must be positive");
-    }
-    if (config.fft_size <= 0 || config.fft_size % 2 != 0) {
-        throw std::invalid_argument("FFT size must be a positive even integer");
+    ConfigLoader::validate(config);
+    audio_detail::validate_sample_rate(audio.sample_rate);
+    if (config.mid_max_hz > static_cast<float>(audio.sample_rate) * 0.5f) {
+        throw std::invalid_argument("Frequency bands exceed the audio Nyquist frequency");
     }
     if (audio.samples.empty()) {
         return {};
+    }
+    if (std::any_of(audio.samples.begin(), audio.samples.end(), [](float sample) {
+            return !std::isfinite(sample) || sample < -1.0f || sample > 1.0f;
+        })) {
+        throw std::invalid_argument("Audio samples must be finite and normalized to [-1, 1]");
+    }
+    const auto max_signed_samples =
+        static_cast<std::uintmax_t>(std::numeric_limits<long long>::max()) -
+        static_cast<std::uintmax_t>(audio.sample_rate) -
+        static_cast<std::uintmax_t>(config.fft_size);
+    if (static_cast<std::uintmax_t>(audio.samples.size()) > max_signed_samples) {
+        throw std::length_error("Audio sample count exceeds the supported range");
     }
 
     const int nfft = config.fft_size;
@@ -97,7 +109,7 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
     const float bin_hz = static_cast<float>(audio.sample_rate) / static_cast<float>(nfft);
 
     // Attaque très rapide pour éviter tout retard sur les percussions, relâchement contrôlé
-    const float release = std::clamp(config.smoothing, 0.0f, 0.99f);
+    const float release = config.smoothing;
     const float attack = release * 0.12f;
 
     const pocketfft::shape_t shape{static_cast<std::size_t>(nfft)};
@@ -112,8 +124,14 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
 
     const double duration_sec =
         static_cast<double>(audio.samples.size()) / static_cast<double>(audio.sample_rate);
-    const int total_frames =
-        std::max(1, static_cast<int>(std::ceil(duration_sec * static_cast<double>(config.fps))));
+    const double frame_count = std::ceil(duration_sec * static_cast<double>(config.fps));
+    const auto max_frame_count = std::vector<SpectrumFrame>().max_size();
+    if (!std::isfinite(frame_count) ||
+        static_cast<long double>(frame_count) > static_cast<long double>(max_frame_count)) {
+        throw std::length_error("Audio duration produces too many video frames");
+    }
+    const std::size_t total_frames =
+        std::max<std::size_t>(1, static_cast<std::size_t>(frame_count));
 
     std::vector<SpectrumFrame> frames;
     frames.reserve(static_cast<std::size_t>(total_frames));
@@ -128,12 +146,17 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
     const auto total_samples = static_cast<long long>(audio.samples.size());
     const long long half_window = static_cast<long long>(nfft / 2);
 
-    for (int f = 0; f < total_frames; ++f) {
+    for (std::size_t f = 0; f < total_frames; ++f) {
         // Milieu temporel de la frame affichée pour une synchronisation exacte
         const double timestamp =
             (static_cast<double>(f) + 0.5) / static_cast<double>(config.fps);
-        const auto center =
-            static_cast<long long>(timestamp * static_cast<double>(audio.sample_rate));
+        const double center_value = timestamp * static_cast<double>(audio.sample_rate);
+        if (!std::isfinite(center_value) ||
+            center_value >= static_cast<double>(std::numeric_limits<long long>::max()) -
+                                static_cast<double>(half_window)) {
+            throw std::length_error("Audio frame position exceeds the supported sample range");
+        }
+        const auto center = static_cast<long long>(center_value);
         const long long start = center - half_window;
 
         for (int i = 0; i < nfft; ++i) {

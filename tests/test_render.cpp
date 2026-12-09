@@ -6,6 +6,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <limits>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -136,4 +138,38 @@ TEST_CASE("PostProcessor spreads light only when glow is enabled", "[render][glo
         REQUIRE(neighbor.g > 0);
         REQUIRE(neighbor.b > 0);
     }
+}
+
+TEST_CASE("Renderers reject malformed frames and mismatched targets", "[render][validation]") {
+    asio::RenderConfig config;
+    config.width = 32;
+    config.height = 32;
+    asio::ImageBuffer buffer(config.width, config.height);
+    const auto renderer = asio::create_renderer(config.shape);
+    asio::SpectrumFrame frame{0.0, 0.1f, 0.2f, 0.3f, std::vector<float>(128, 0.4f), 0.5f};
+
+    frame.bins[0] = std::numeric_limits<float>::infinity();
+    REQUIRE_THROWS_AS(renderer->render(frame, config, buffer), std::invalid_argument);
+
+    frame.bins[0] = 0.4f;
+    asio::ImageBuffer mismatched(30, 32);
+    REQUIRE_THROWS_AS(renderer->render(frame, config, mismatched), std::invalid_argument);
+}
+
+TEST_CASE("Unknown renderer values explicitly select the circle renderer", "[render][factory]") {
+    const auto renderer = asio::create_renderer(static_cast<asio::ShapeType>(999));
+    REQUIRE(dynamic_cast<asio::CircleRenderer*>(renderer.get()) != nullptr);
+}
+
+TEST_CASE("Canvas rejects non-finite drawing coordinates", "[render][canvas]") {
+    asio::ImageBuffer buffer(8, 8);
+    REQUIRE_THROWS_AS(
+        asio::canvas::draw_line(buffer,
+                                0.0f,
+                                0.0f,
+                                std::numeric_limits<float>::infinity(),
+                                1.0f,
+                                1.0f,
+                                {}),
+        std::invalid_argument);
 }

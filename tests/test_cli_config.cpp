@@ -51,4 +51,9 @@ TEST_CASE("CliParser rejects missing or invalid arguments", "[cli]") {
     REQUIRE_THROWS_AS(
         asio::CliParser::parse(static_cast<int>(unknown_flag.size()), unknown_flag.data()),
         std::invalid_argument);
+
+    REQUIRE_THROWS_AS(asio::CliParser::parse(1, nullptr), std::invalid_argument);
+    const char* null_argument[] = {"asio", nullptr};
+    REQUIRE_THROWS_AS(asio::CliParser::parse(2, null_argument), std::invalid_argument);
+    REQUIRE_THROWS_AS(asio::CliParser::parse(-1, nullptr), std::invalid_argument);
 }

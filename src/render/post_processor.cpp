@@ -1,8 +1,11 @@
 #include "asio/render/post_processor.hpp"
 
+#include "asio/core/config_loader.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <stdexcept>
 #include <vector>
 
 namespace asio {
@@ -31,6 +34,11 @@ std::vector<float> make_gaussian_kernel(int radius) {
 } // namespace
 
 void PostProcessor::apply_glow(ImageBuffer& buffer, const RenderConfig& config) {
+    ConfigLoader::validate(config);
+    buffer.validate();
+    if (buffer.width != config.width || buffer.height != config.height) {
+        throw std::invalid_argument("Glow target dimensions do not match configuration");
+    }
     if (!config.glow_enabled || config.glow_radius <= 0 || config.glow_intensity <= 0.0f ||
         buffer.width <= 0 || buffer.height <= 0) {
         return;

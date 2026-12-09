@@ -18,10 +18,14 @@ std::string CliParser::usage() {
 }
 
 CliParseResult CliParser::parse(int argc, const char* const* argv) {
+    if (argc < 0 || (argc > 0 && argv == nullptr)) {
+        throw std::invalid_argument("Invalid argument vector");
+    }
+
     CliParseResult result;
 
     auto require_value = [&](int& index, std::string_view flag) -> std::string_view {
-        if (index + 1 >= argc) {
+        if (index + 1 >= argc || argv[index + 1] == nullptr) {
             throw std::invalid_argument("Missing value for option: " + std::string(flag));
         }
         ++index;
@@ -29,6 +33,9 @@ CliParseResult CliParser::parse(int argc, const char* const* argv) {
     };
 
     for (int i = 1; i < argc; ++i) {
+        if (argv[i] == nullptr) {
+            throw std::invalid_argument("Argument vector contains a null entry");
+        }
         const std::string_view arg = argv[i];
 
         if (arg == "-h" || arg == "--help") {

@@ -1,6 +1,9 @@
 #include "asio/core/config_loader.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
@@ -9,6 +12,80 @@
 namespace asio {
 
 namespace {
+
+using Json = nlohmann::json;
+
+constexpr int kMaxFps = 1000;
+constexpr int kMaxFftSize = 1 << 20;
+constexpr int kMaxGlowRadius = 1024;
+constexpr float kMaxLineThickness =
+    static_cast<float>(std::numeric_limits<int>::max()) / 4.0f;
+constexpr float kMaxGlowIntensity =
+    std::numeric_limits<float>::max() / 256.0f;
+constexpr float kMaxSmoothing = 0.99f;
+constexpr float kMinFrequencyHz = 20.0f;
+constexpr float kMaxFrequencyHz = 20000.0f;
+
+void require_object(const Json& value, const char* name) {
+    if (!value.is_object()) {
+        throw std::invalid_argument(std::string("Configuration section must be an object: ") +
+                                    name);
+    }
+}
+
+int read_int(const Json& object, const char* key, int fallback) {
+    if (!object.contains(key)) {
+        return fallback;
+    }
+    const Json& value = object.at(key);
+    if (!value.is_number_integer()) {
+        throw std::invalid_argument(std::string("Configuration value must be an integer: ") + key);
+    }
+
+    const long double number = value.get<long double>();
+    if (number < static_cast<long double>(std::numeric_limits<int>::min()) ||
+        number > static_cast<long double>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument(std::string("Configuration integer is out of range: ") + key);
+    }
+    return static_cast<int>(number);
+}
+
+float read_float(const Json& object, const char* key, float fallback) {
+    if (!object.contains(key)) {
+        return fallback;
+    }
+    const Json& value = object.at(key);
+    if (!value.is_number()) {
+        throw std::invalid_argument(std::string("Configuration value must be numeric: ") + key);
+    }
+
+    const double number = value.get<double>();
+    if (!std::isfinite(number) ||
+        number < -static_cast<double>(std::numeric_limits<float>::max()) ||
+        number > static_cast<double>(std::numeric_limits<float>::max())) {
+        throw std::invalid_argument(std::string("Configuration number is out of range: ") + key);
+    }
+    return static_cast<float>(number);
+}
+
+bool read_bool(const Json& object, const char* key, bool fallback) {
+    if (!object.contains(key)) {
+        return fallback;
+    }
+    const Json& value = object.at(key);
+    if (!value.is_boolean()) {
+        throw std::invalid_argument(std::string("Configuration value must be boolean: ") + key);
+    }
+    return value.get<bool>();
+}
+
+std::string read_string(const Json& object, const char* key) {
+    const Json& value = object.at(key);
+    if (!value.is_string()) {
+        throw std::invalid_argument(std::string("Configuration value must be a string: ") + key);
+    }
+    return value.get<std::string>();
+}
 
 ShapeType parse_shape(std::string_view name) {
     if (name == "circle") {
@@ -22,81 +99,119 @@ ShapeType parse_shape(std::string_view name) {
 
 } // namespace
 
+void ConfigLoader::validate_video(int width, int height, int fps) {
+    if (width <= 0 || width % 2 != 0 || height <= 0 || height % 2 != 0) {
+        throw std::invalid_argument("Video dimensions must be positive even integers");
+    }
+    try {
+        ImageBuffer::byte_size_for_dimensions(width, height);
+    } catch (const std::length_error&) {
+        throw std::invalid_argument("Video dimensions exceed the supported maximum");
+    }
+    if (fps <= 0 || fps > kMaxFps) {
+        throw std::invalid_argument("Video FPS must be between 1 and 1000");
+    }
+}
+
 void ConfigLoader::validate(const RenderConfig& config) {
-    if (config.width <= 0 || config.width % 2 != 0 || config.height <= 0 || config.height % 2 != 0) {
-        throw std::invalid_argument("Video width and height must be positive even integers");
+    validate_video(config.width, config.height, config.fps);
+    if (config.fft_size <= 0 || config.fft_size % 2 != 0 ||
+        config.fft_size > kMaxFftSize) {
+        throw std::invalid_argument("FFT size must be a positive even integer no greater than 1048576");
     }
-    if (config.fps <= 0) {
-        throw std::invalid_argument("Video FPS must be positive");
+    if (!std::isfinite(config.smoothing) || config.smoothing < 0.0f ||
+        config.smoothing > kMaxSmoothing) {
+        throw std::invalid_argument("Audio smoothing must be in [0.0, 0.99]");
     }
-    if (config.fft_size <= 0 || config.fft_size % 2 != 0) {
-        throw std::invalid_argument("FFT size must be a positive even integer");
-    }
-    if (config.smoothing < 0.0f || config.smoothing >= 1.0f) {
-        throw std::invalid_argument("Audio smoothing must be in [0.0, 1.0)");
-    }
-    if (config.low_max_hz <= 0.0f || config.mid_max_hz <= config.low_max_hz) {
+    if (!std::isfinite(config.low_max_hz) || !std::isfinite(config.mid_max_hz) ||
+        config.low_max_hz < kMinFrequencyHz || config.mid_max_hz <= config.low_max_hz ||
+        config.mid_max_hz > kMaxFrequencyHz) {
         throw std::invalid_argument("Invalid frequency band thresholds");
     }
-    if (config.line_thickness <= 0.0f) {
-        throw std::invalid_argument("Line thickness must be positive");
+    if (!std::isfinite(config.line_thickness) || config.line_thickness <= 0.0f ||
+        config.line_thickness > kMaxLineThickness) {
+        throw std::invalid_argument("Line thickness is outside the safe rendering range");
     }
-    if (config.amplitude < 0.0f) {
-        throw std::invalid_argument("Amplitude must be non-negative");
+    const float max_amplitude =
+        static_cast<float>(std::numeric_limits<int>::max()) /
+        (4.0f * static_cast<float>(std::max(config.width, config.height)));
+    if (!std::isfinite(config.amplitude) || config.amplitude < 0.0f ||
+        config.amplitude > max_amplitude) {
+        throw std::invalid_argument("Amplitude is outside the safe rendering range");
     }
-    if (config.glow_radius < 0 || config.glow_intensity < 0.0f) {
-        throw std::invalid_argument("Glow radius and intensity must be non-negative");
+    if (config.glow_radius < 0 || config.glow_radius > kMaxGlowRadius ||
+        !std::isfinite(config.glow_intensity) || config.glow_intensity < 0.0f ||
+        config.glow_intensity > kMaxGlowIntensity) {
+        throw std::invalid_argument("Glow radius or intensity is outside its valid range");
+    }
+    switch (config.shape) {
+        case ShapeType::Circle:
+        case ShapeType::Line:
+            break;
+        default:
+            throw std::invalid_argument("Unknown shape type");
     }
 }
 
 RenderConfig ConfigLoader::load_from_string(std::string_view json_text) {
-    const nlohmann::json root = nlohmann::json::parse(json_text);
+    Json root;
+    try {
+        root = Json::parse(json_text);
+    } catch (const Json::exception& error) {
+        throw std::invalid_argument(std::string("Invalid configuration JSON: ") + error.what());
+    }
+    require_object(root, "root");
+
     RenderConfig config;
 
     if (root.contains("video")) {
         const auto& v = root.at("video");
-        config.width = v.value("width", config.width);
-        config.height = v.value("height", config.height);
-        config.fps = v.value("fps", config.fps);
+        require_object(v, "video");
+        config.width = read_int(v, "width", config.width);
+        config.height = read_int(v, "height", config.height);
+        config.fps = read_int(v, "fps", config.fps);
     }
 
     if (root.contains("audio")) {
         const auto& a = root.at("audio");
-        config.fft_size = a.value("fft_size", config.fft_size);
-        config.smoothing = a.value("smoothing", config.smoothing);
-        config.low_max_hz = a.value("low_max_hz", config.low_max_hz);
-        config.mid_max_hz = a.value("mid_max_hz", config.mid_max_hz);
+        require_object(a, "audio");
+        config.fft_size = read_int(a, "fft_size", config.fft_size);
+        config.smoothing = read_float(a, "smoothing", config.smoothing);
+        config.low_max_hz = read_float(a, "low_max_hz", config.low_max_hz);
+        config.mid_max_hz = read_float(a, "mid_max_hz", config.mid_max_hz);
     }
 
     if (root.contains("visual")) {
         const auto& vis = root.at("visual");
+        require_object(vis, "visual");
         if (vis.contains("shape")) {
-            config.shape = parse_shape(vis.at("shape").get<std::string>());
+            config.shape = parse_shape(read_string(vis, "shape"));
         }
         if (vis.contains("background_color")) {
-            config.background_color =
-                Color::from_hex(vis.at("background_color").get<std::string>());
+            config.background_color = Color::from_hex(read_string(vis, "background_color"));
         }
         if (vis.contains("colors")) {
             const auto& colors = vis.at("colors");
+            require_object(colors, "visual.colors");
             if (colors.contains("low")) {
-                config.low_color = Color::from_hex(colors.at("low").get<std::string>());
+                config.low_color = Color::from_hex(read_string(colors, "low"));
             }
             if (colors.contains("mid")) {
-                config.mid_color = Color::from_hex(colors.at("mid").get<std::string>());
+                config.mid_color = Color::from_hex(read_string(colors, "mid"));
             }
             if (colors.contains("high")) {
-                config.high_color = Color::from_hex(colors.at("high").get<std::string>());
+                config.high_color = Color::from_hex(read_string(colors, "high"));
             }
         }
-        config.line_thickness = vis.value("line_thickness", config.line_thickness);
-        config.amplitude = vis.value("amplitude", config.amplitude);
+        config.line_thickness = read_float(vis, "line_thickness", config.line_thickness);
+        config.amplitude = read_float(vis, "amplitude", config.amplitude);
 
         if (vis.contains("glow")) {
             const auto& glow = vis.at("glow");
-            config.glow_enabled = glow.value("enabled", config.glow_enabled);
-            config.glow_radius = glow.value("radius", config.glow_radius);
-            config.glow_intensity = glow.value("intensity", config.glow_intensity);
+            require_object(glow, "visual.glow");
+            config.glow_enabled = read_bool(glow, "enabled", config.glow_enabled);
+            config.glow_radius = read_int(glow, "radius", config.glow_radius);
+            config.glow_intensity = read_float(glow, "intensity", config.glow_intensity);
         }
     }
 
@@ -105,6 +220,10 @@ RenderConfig ConfigLoader::load_from_string(std::string_view json_text) {
 }
 
 RenderConfig ConfigLoader::load_from_file(const std::filesystem::path& path) {
+    if (path.native().find(std::filesystem::path::value_type{}) !=
+        std::filesystem::path::string_type::npos) {
+        throw std::invalid_argument("Config path contains a null character");
+    }
     if (!std::filesystem::exists(path)) {
         throw std::runtime_error("Config file does not exist: " + path.string());
     }
@@ -114,6 +233,9 @@ RenderConfig ConfigLoader::load_from_file(const std::filesystem::path& path) {
     }
     std::ostringstream buffer;
     buffer << file.rdbuf();
+    if (file.bad()) {
+        throw std::runtime_error("Failed to read config file: " + path.string());
+    }
     return load_from_string(buffer.str());
 }
 

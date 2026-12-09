@@ -1,6 +1,7 @@
 #include "asio/render/circle_renderer.hpp"
 
 #include "asio/render/canvas.hpp"
+#include "render_utils.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,23 +12,6 @@
 namespace asio {
 
 namespace {
-
-Color scale_color(Color c, float factor) {
-    auto scale = [factor](uint8_t channel) -> uint8_t {
-        return static_cast<uint8_t>(
-            std::clamp(static_cast<float>(channel) * factor, 0.0f, 255.0f));
-    };
-    return Color{scale(c.r), scale(c.g), scale(c.b), 255};
-}
-
-float catmull_rom(float p0, float p1, float p2, float p3, float t) {
-    const float t2 = t * t;
-    const float t3 = t2 * t;
-    return 0.5f * ((2.0f * p1) +
-                   (-p0 + p2) * t +
-                   (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2 +
-                   (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
-}
 
 std::vector<float> build_smooth_radial_thickness(int angular_samples,
                                                  int control_points,
@@ -42,19 +26,12 @@ std::vector<float> build_smooth_radial_thickness(int angular_samples,
     const int n = std::max(8, (control_points / 2) * 2);
     std::vector<float> ctrl(static_cast<std::size_t>(n), base_thickness);
 
-    const bool has_bins = !bins.empty() && bin_end > bin_start;
-    const std::size_t span = has_bins ? (bin_end - bin_start) : 1;
     constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
 
     for (int i = 0; i < n; ++i) {
         const float angle = (static_cast<float>(i) / static_cast<float>(n)) * kTwoPi;
-
-        float spec = band_energy;
-        if (has_bins) {
-            const std::size_t stride = (span > 7) ? 7 : 1;
-            const std::size_t offset = (static_cast<std::size_t>(i) * stride + seed) % span;
-            spec = 0.30f * band_energy + 0.70f * bins[bin_start + offset];
-        }
+        const float spec =
+            render_detail::sample_spectrum(band_energy, bins, bin_start, bin_end, i, seed);
 
         const bool is_crest = (i % 2 == 1);
         const float macro =
@@ -85,7 +62,8 @@ std::vector<float> build_smooth_radial_thickness(int angular_samples,
         const float p3 = ctrl[(idx + 2) % un];
 
         profile[static_cast<std::size_t>(i)] =
-            std::max(base_thickness * 0.85f, catmull_rom(p0, p1, p2, p3, frac));
+            std::max(base_thickness * 0.85f,
+                     render_detail::catmull_rom(p0, p1, p2, p3, frac));
     }
 
     return profile;
@@ -96,6 +74,7 @@ std::vector<float> build_smooth_radial_thickness(int angular_samples,
 void CircleRenderer::render(const SpectrumFrame& frame,
                             const RenderConfig& config,
                             ImageBuffer& target) {
+    render_detail::validate_render_input(frame, config, target);
     target.clear(config.background_color);
 
     const float cx = static_cast<float>(target.width) * 0.5f;
@@ -106,7 +85,7 @@ void CircleRenderer::render(const SpectrumFrame& frame,
     constexpr int kAngularSamples = 720;
     const std::size_t total_bins = frame.bins.size();
     const std::size_t low_end = total_bins / 4;
-    const std::size_t mid_end = (total_bins * 2) / 3;
+    const std::size_t mid_end = (total_bins / 3) * 2 + ((total_bins % 3) * 2) / 3;
 
     const float punch_px = min_dim * 0.05f * frame.punch * amp;
 
@@ -164,8 +143,8 @@ void CircleRenderer::render(const SpectrumFrame& frame,
                                      cy,
                                      {},
                                      r_low,
-                                     scale_color(config.low_color, 0.88f),
-                                     scale_color(config.low_color, 1.15f),
+                                     render_detail::scale_color(config.low_color, 0.88f),
+                                     render_detail::scale_color(config.low_color, 1.15f),
                                      crest_w);
 
     canvas::fill_stacked_radial_band(target,
@@ -173,8 +152,8 @@ void CircleRenderer::render(const SpectrumFrame& frame,
                                      cy,
                                      r_low,
                                      r_mid,
-                                     scale_color(config.mid_color, 0.88f),
-                                     scale_color(config.mid_color, 1.15f),
+                                     render_detail::scale_color(config.mid_color, 0.88f),
+                                     render_detail::scale_color(config.mid_color, 1.15f),
                                      crest_w);
 
     canvas::fill_stacked_radial_band(target,
@@ -182,8 +161,8 @@ void CircleRenderer::render(const SpectrumFrame& frame,
                                      cy,
                                      r_mid,
                                      r_high,
-                                     scale_color(config.high_color, 0.88f),
-                                     scale_color(config.high_color, 1.15f),
+                                     render_detail::scale_color(config.high_color, 0.88f),
+                                     render_detail::scale_color(config.high_color, 1.15f),
                                      crest_w);
 }
 

@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <filesystem>
+#include <limits>
 #include <stdexcept>
 
 TEST_CASE("SpectrumAnalyzer produces zero energy and centered frame timestamps on silence",
@@ -92,6 +93,24 @@ TEST_CASE("SpectrumAnalyzer detects transient bass punch on sudden kick impact",
         peak_punch = std::max(peak_punch, frames[f].punch);
     }
     REQUIRE(peak_punch > 0.5f);
+}
+
+TEST_CASE("SpectrumAnalyzer rejects inconsistent frequency ranges and non-finite samples",
+          "[audio][fft]") {
+    asio::RenderConfig config;
+    config.mid_max_hz = 12000.0f;
+    asio::AudioData audio;
+    audio.sample_rate = 16000;
+    audio.samples.assign(16000, 0.0f);
+
+    REQUIRE_THROWS_AS(asio::SpectrumAnalyzer::analyze(audio, config), std::invalid_argument);
+
+    config.mid_max_hz = 4000.0f;
+    audio.samples[0] = 1.1f;
+    REQUIRE_THROWS_AS(asio::SpectrumAnalyzer::analyze(audio, config), std::invalid_argument);
+
+    audio.samples[0] = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE_THROWS_AS(asio::SpectrumAnalyzer::analyze(audio, config), std::invalid_argument);
 }
 
 TEST_CASE("AudioLoader decodes valid WAV files and rejects invalid inputs", "[audio][loader]") {
