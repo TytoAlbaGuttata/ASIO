@@ -1,0 +1,29 @@
+{
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  },
+  "audio": {
+    "fft_size": 2048,
+    "smoothing": 0.85,
+    "low_max_hz": 250.0,
+    "mid_max_hz": 4500.0
+  },
+  "visual": {
+    "shape": "line",
+    "background_color": "#161922",
+    "colors": {
+      "low": "#F28482",
+      "mid": "#F6BD60",
+      "high": "#84A59D"
+    },
+    "line_thickness": 2.5,
+    "amplitude": 0.85,
+    "glow": {
+      "enabled": false,
+      "radius": 0,
+      "intensity": 0.0
+    }
+  }
+}

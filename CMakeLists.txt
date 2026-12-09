@@ -75,6 +75,7 @@ add_library(asio_render STATIC
     src/render/circle_renderer.cpp
     src/render/line_renderer.cpp
     src/render/post_processor.cpp
+    src/render/image_writer.cpp
 )
 
 target_include_directories(asio_render

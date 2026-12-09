@@ -1,5 +1,6 @@
-# ASIO – Audio spectrum image orchestrator 
-Générateur en ligne de commande de visualisations audio animées au format MP4, écrit en C++20.
+# ASIO — audio spectrum image orchestrator
+
+Générateur en ligne de commande de visualisations audio animées au format MP4 et d'aperçus d'images fixes, écrit en C++20.
 
 ![Standard C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus)
 ![Build CMake](https://img.shields.io/badge/CMake-3.20%2B-064F8C?style=flat-square&logo=cmake)
@@ -7,7 +8,7 @@ Générateur en ligne de commande de visualisations audio animées au format MP4
 ![Tests Catch2](https://img.shields.io/badge/tests-Catch2%20v3-2E8B57?style=flat-square)
 ![Statut](https://img.shields.io/badge/statut-v0.1.0-informational?style=flat-square)
 
-ASIO analyse le contenu fréquentiel d'un fichier audio (MP3, WAV, FLAC) image par image et génère une vidéo H.264 synchronisée dans laquelle trois bandes de fréquences (basses, médiums, aigus) pilotent des formes géométriques pleines et empilées.
+ASIO analyse le contenu fréquentiel d'un fichier audio (MP3, WAV, FLAC) image par image et génère une vidéo H.264 synchronisée ou une image fixe dans laquelle trois bandes de fréquences (basses, médiums, aigus) pilotent des formes géométriques pleines et empilées.
 
 ---
 
@@ -29,9 +30,9 @@ ASIO analyse le contenu fréquentiel d'un fichier audio (MP3, WAV, FLAC) image p
 
 ## Présentation du projet
 
-ASIO transforme une piste audio en animation vidéo paramétrable depuis le terminal, sans interface graphique ni dépendance à des ressources externes. Le logiciel est conçu autour d'un pipeline linéaire découpé en modules indépendants (`core`, `audio`, `render`, `video`, `cli`) qui communiquent uniquement par des structures de données simples en mémoire.
+ASIO transforme une piste audio en animation vidéo ou en image fixe paramétrable depuis le terminal, sans interface graphique ni dépendance à des ressources externes. Le logiciel est conçu autour d'un pipeline linéaire découpé en modules indépendants (`core`, `audio`, `render`, `video`, `cli`) qui communiquent uniquement par des structures de données simples en mémoire.
 
-Cette séparation garantit que chaque étape (décodage du signal, transformée de Fourier, tracé des formes, post-traitement et encodage vidéo) peut être testée isolément et étendue (ajout de nouveaux moteurs de rendu ou de nouveaux filtres) sans modifier le reste de l'application.
+Cette séparation garantit que chaque étape (décodage du signal, transformée de Fourier, tracé des formes, post-traitement et encodage) peut être testée isolément et étendue (ajout de nouveaux moteurs de rendu ou de nouveaux filtres) sans modifier le reste de l'application.
 
 ---
 
@@ -44,6 +45,7 @@ Cette séparation garantit que chaque étape (décodage du signal, transformée 
   - `line` : trois couches horizontales cumulatives empilées depuis le bas de l'image.
 - **Courbes lissées :** interpolation par splines de Catmull-Rom sur des sommets spectraux répartis sur toute la largeur ou le périmètre, avec anticrénelage par fonction de distance signée (SDF).
 - **Post-traitement lumineux :** effet de lueur (*glow*) par flou gaussien séparable en deux passes avec rayon et intensité réglables.
+- **Export d'images fixes :** rendu d'une frame unique ciblée par index (`--frame`) ou par horodatage en secondes (`--time`) aux formats PNG, JPEG ou WebP pour tester rapidement les réglages visuels.
 - **Configuration hybride :** paramétrage complet par fichier JSON avec possibilité de surcharger les options principales directement en ligne de commande.
 - **Export MP4 prêt à diffuser :** encodage vidéo H.264 (`yuv420p`) et audio AAC avec réalignement temporel automatique des flux.
 
@@ -59,25 +61,26 @@ Cette séparation garantit que chaque étape (décodage du signal, transformée 
 | 2. Analyse FFT | `AudioData` + `RenderConfig` | `std::vector<SpectrumFrame>` | FFT réelle, échelle logarithmique, lissage asymétrique et détection de transitoires |
 | 3. Rendu géométrique | `SpectrumFrame` + `RenderConfig` | `ImageBuffer` (RGBA 8 bits) | Évaluation des profils Catmull-Rom et remplissage SDF anticrénelé |
 | 4. Post-traitement | `ImageBuffer` + `RenderConfig` | `ImageBuffer` (RGBA 8 bits) | Convolution gaussienne séparable et composition additive |
-| 5. Encodage vidéo | Flux `ImageBuffer` + piste audio | Fichier `.mp4` | Encodage `libx264` (CRF 18) et muxage AAC 192 kbps via pipe FFmpeg |
+| 5. Encodage de sortie | Flux `ImageBuffer` (+ piste audio) | Fichier `.mp4` ou image (`.png`, `.jpg`, `.webp`) | Encodage `libx264` (CRF 18) / AAC 192 kbps ou export image unique via pipe FFmpeg |
 
 ### Paramètres et bornes
 
 | Paramètre | Plage valide |
-| --- | --- |
+| :--- | :--- |
 | Dimensions vidéo (`width`, `height`) | Entiers pairs positifs jusqu'à 16 384 px (plafond à 16 mégapixels au total) |
 | Fréquence d'images (`fps`) | `1` à `1000` |
 | Fréquence d'échantillonnage audio | `40` Hz à `768 000` Hz |
 | Taille de fenêtre FFT (`fft_size`) | Entier pair positif jusqu'à `1 048 576` ($2^{20}$) |
 | Coupures fréquentielles (`low_max_hz`, `mid_max_hz`) | `20` Hz à `20 000` Hz (inférieures à la fréquence de Nyquist) |
 | Lissage (`smoothing`) | `[0.0, 0.99]` |
-| Rayon de lueur (`glow.radius`) | `0` à `1024`|
+| Rayon de lueur (`glow.radius`) | `0` à `1024` |
+| Sélection de frame (`--frame`, `--time`) | Index entier dans `[0, total_frames - 1]` ou horodatage dans `[0.0, durée_audio]` |
 
 ### Paramètres par défaut
 
 - **Vidéo :** 1920 x 1080 pixels, 60 images par seconde, format de pixels interne RGBA contigu (4 octets par pixel).
 - **Audio :** fréquence d'échantillonnage interne de 44 100 Hz, fenêtre FFT de 2048 échantillons, coupures fréquentielles à 250 Hz (basses/médiums) et 4000 Hz (médiums/aigus).
-- **Sortie :** conteneur MP4 compatible avec les lecteurs standards (QuickTime, navigateurs web, VLC).
+- **Sortie :** conteneur MP4 compatible avec les lecteurs standards (QuickTime, navigateurs web, VLC) ou image `output.png` en mode image unique.
 
 ---
 
@@ -91,7 +94,7 @@ Toutes les bibliothèques C++ sont récupérées et configurées automatiquement
 | **CMake** | 3.20+ | Système de compilation | Découpage modulaire en bibliothèques statiques, gestion automatique des dépendances et intégration native avec CTest. |
 | **PocketFFT** | branche `cpp` | Transformée de Fourier | Bibliothèque C++ *header-only* légère, précise et sans fichier de configuration CMake tiers susceptible d'introduire des avertissements. |
 | **nlohmann/json** | v3.11.3 | Lecture de configuration | Syntaxe claire, gestion fine des valeurs par défaut et validation explicite des types. |
-| **FFmpeg / ffprobe** | 6.0+ (système) | Décodage audio et encodage MP4 | Prise en charge universelle des codecs audio en entrée et encodage H.264/AAC fiable via flux POSIX sans liaison complexe de bibliothèques C. |
+| **FFmpeg / ffprobe** | 6.0+ (système) | Décodage audio, encodage MP4 et images | Prise en charge universelle des codecs audio, encodage H.264/AAC et export PNG/JPEG/WebP via flux POSIX sans liaison complexe de bibliothèques C. |
 | **Catch2** | v3.7.1 | Tests unitaires et d'intégration | Découverte automatique des cas de test dans CTest et assertions expressives sur les valeurs flottantes. |
 
 ---
@@ -104,8 +107,11 @@ ASIO/
 ├── README.md                       # Documentation du projet
 ├── .gitignore
 ├── configs/                        # Préréglages visuels JSON
-│   ├── default.json                # Configuration circulaire par défaut
-│   └── wave.json                   # Configuration en ondes horizontales empilées
+│   ├── default.json                # Rendu circulaire équilibré
+│   ├── wave.json                   # Rendu en ondes horizontales empilées
+│   ├── bass_boost.json             # Rendu circulaire haute amplitude et lueur forte
+│   ├── minimal_pastel.json         # Ondes horizontales douces sans effet de lueur
+│   └── cyber_fine.json             # Format carré 1080x1080 à réponse rapide
 ├── include/asio/                   # En-têtes publics organisés par module
 │   ├── core/
 │   │   ├── types.hpp               # Structures centrales (Color, ImageBuffer, AudioData, RenderConfig)
@@ -118,7 +124,8 @@ ASIO/
 │   │   ├── canvas.hpp              # Primitives de dessin SDF et remplissage d'aires
 │   │   ├── circle_renderer.hpp     # Rendu radial concentrique
 │   │   ├── line_renderer.hpp       # Rendu en couches horizontales
-│   │   └── post_processor.hpp      # Effet de lueur gaussien
+│   │   ├── post_processor.hpp      # Effet de lueur gaussien
+│   │   └── image_writer.hpp        # Export d'image unique via pipe FFmpeg
 │   ├── video/
 │   │   └── video_writer.hpp        # Encodage vidéo par pipe vers FFmpeg
 │   └── cli/
@@ -138,6 +145,7 @@ ASIO/
 │   │   ├── circle_renderer.cpp
 │   │   ├── line_renderer.cpp
 │   │   ├── post_processor.cpp
+│   │   ├── image_writer.cpp
 │   │   └── render_utils.hpp        # Utilitaires partagés de rendu et validation des frames
 │   ├── video/
 │   │   └── video_writer.cpp
@@ -196,30 +204,40 @@ Les binaires générés se trouvent dans `build/asio` (application) et `build/as
 ### Syntaxe de la ligne de commande
 
 ```bash
-./build/asio -i <fichier_audio> [-o <sortie.mp4>] [-c <config.json>] [-s circle|line] [--no-glow]
+./build/asio -i <fichier_audio> [-o <sortie>] [-c <config.json>] [-s circle|line] [--frame <index> | --time <sec>] [--no-glow]
 ```
 
 | Option | Forme longue | Description | Valeur par défaut |
 | :--- | :--- | :--- | :--- |
 | `-i <chemin>` | `--input <chemin>` | Fichier audio en entrée (obligatoire) | — |
-| `-o <chemin>` | `--output <chemin>` | Chemin du fichier MP4 généré | `output.mp4` |
+| `-o <chemin>` | `--output <chemin>` | Chemin du fichier généré (`.mp4`, `.png`, `.jpg`, `.webp`) | `output.mp4` (ou `output.png` en mode image) |
 | `-c <chemin>` | `--config <chemin>` | Fichier de configuration JSON | Valeurs internes |
 | `-s <forme>` | `--shape <forme>` | Force la forme visuelle (`circle` ou `line`) | Selon JSON (`circle`) |
+| — | `--frame <index>` | Exporte uniquement la frame d'index donné (base 0) | — |
+| — | `--time <secondes>` | Exporte uniquement la frame correspondant à l'instant donné | — |
 | — | `--no-glow` | Désactive le post-traitement lumineux | Activé |
 | `-h` | `--help` | Affiche l'aide du programme | — |
 
 ### Exemples d'exécution
 
-Générer une vidéo avec le rendu circulaire par défaut :
+Générer une vidéo complète avec le rendu circulaire par défaut :
 
 ```bash
-./build/asio -i musique.mp3 -c configs/default.json -o visualisation_cercle.mp4
+./build/asio -i files/demo.mp3 -c configs/default.json -o visualisation_cercle.mp4
 ```
 
-Générer un rendu en ondes empilées sans effet de lueur :
+Générer une vidéo en ondes empilées sans effet de lueur :
 
 ```bash
-./build/asio -i musique.wav -c configs/wave.json --no-glow -o visualisation_onde.mp4
+./build/asio -i files/demo.mp3 -c configs/wave.json --no-glow -o visualisation_onde.mp4
+```
+
+Générer rapidement des aperçus PNG à un instant précis pour comparer les différents préréglages :
+
+```bash
+./build/asio -i files/demo.mp3 -c configs/bass_boost.json --time 15.5 -o apercu_bass.png
+./build/asio -i files/demo.mp3 -c configs/minimal_pastel.json --time 15.5 -o apercu_pastel.png
+./build/asio -i files/demo.mp3 -c configs/cyber_fine.json --frame 450 -o apercu_cyber.png
 ```
 
 À la fin du traitement, le programme affiche le détail du temps passé dans chaque module :
@@ -234,9 +252,17 @@ Exported visualisation_cercle.mp4 (5160 frames, 1920x1080 @ 60 fps)
   Total        : 67083.05 ms (1.28x realtime)
 ```
 
-### Structure du fichier de configuration JSON
+### Préréglages disponibles et structure JSON
 
-Tous les champs sont optionnels : toute clé absente conserve sa valeur par défaut. Les dimensions vidéo doivent être des entiers pairs positifs (contrainte du format `yuv420p` en H.264).
+Tous les champs du fichier JSON sont optionnels : toute clé absente conserve sa valeur par défaut. Les dimensions vidéo doivent être des entiers pairs positifs (contrainte du format `yuv420p` en H.264).
+
+| Fichier | Forme | Caractéristiques principales |
+| :--- | :--- | :--- |
+| `configs/default.json` | `circle` | Équilibre général (1080p, FFT 2048, lissage `0.75`, halo modéré). |
+| `configs/wave.json` | `line` | Ondes horizontales empilées avec palette chaude/froide contrastée. |
+| `configs/bass_boost.json` | `circle` | Fenêtre FFT `4096`, coupure basse à `180 Hz`, forte amplitude (`1.45`) et halo large. |
+| `configs/minimal_pastel.json` | `line` | Lissage élevé (`0.85`), tracé fin et rendu mat sans effet de lueur. |
+| `configs/cyber_fine.json` | `circle` | Format carré `1080x1080`, fenêtre FFT courte (`1024`) et crêtes fines. |
 
 ```json
 {
@@ -284,10 +310,10 @@ ctest --test-dir build --output-on-failure
 
 Couverture actuelle :
 
-- **`core` :** conversion des couleurs hexadécimales RGB/RGBA, gestion des bornes de `ImageBuffer`, chargement et validation des règles JSON.
+- **`core` :** conversion des couleurs hexadécimales RGB/RGBA, gestion des bornes de `ImageBuffer`, chargement et validation stricte des règles JSON.
 - **`audio` :** isolation des trois bandes fréquentielles sur ondes pures (100 Hz, 1000 Hz, 8000 Hz), réponse au silence, détection des impacts de basses et décodage de fichiers WAV.
-- **`render` :** mélange alpha des pixels, remplissage des aires empilées, déplacement des couches supérieures lors d'un pic de basses et diffusion lumineuse du `PostProcessor`.
-- **`video` et `cli` :** construction des commandes FFmpeg, écriture de flux vidéo, sémantique de déplacement (`move`) et validation des arguments du terminal.
+- **`render` :** mélange alpha des pixels, remplissage des aires empilées, déplacement des couches supérieures lors d'un pic de basses, diffusion lumineuse du `PostProcessor` et export d'image fixe via `ImageWriter`.
+- **`video` et `cli` :** construction des commandes FFmpeg, écriture de flux vidéo, sémantique de déplacement (`move`) et validation des arguments du terminal (dont `--frame` et `--time`).
 - **`integration` :** exécution complète du pipeline sur signal composite jusqu'à la vérification des flux vidéo H.264 et audio AAC via `ffprobe`.
 
 ---
@@ -296,7 +322,6 @@ Couverture actuelle :
 
 - Ajout de nouveaux moteurs de rendu (barres spectrales, grille symétrique) en implémentant l'interface `asio::IRenderer`.
 - Prise en charge de dégradés de couleurs verticaux ou radiaux à l'intérieur de chaque aire empilée.
-- Export d'images fixes de prévisualisation au format PNG à un instant donné de la piste audio.
 
 ---
 
