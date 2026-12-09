@@ -12,11 +12,11 @@
   },
   "visual": {
     "shape": "line",
-    "background_color": "#080B10",
+    "background_color": "#A6A2A2",
     "colors": {
-      "low": "#FF6B35",
-      "mid": "#00E5FF",
-      "high": "#B388FF"
+      "low": "#003A69",
+      "mid": "#6DB1BF",
+      "high": "#F39A9D"
     },
     "line_thickness": 4.5,
     "amplitude": 1.1,

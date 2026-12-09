@@ -52,10 +52,10 @@ std::string VideoWriter::build_ffmpeg_command(
 
     if (audio_path.has_value() && !audio_path->empty()) {
         cmd << " -i " << shell_escape(*audio_path)
+            << " -af aresample=async=1:first_pts=0"
             << " -c:a aac -b:a 192k -shortest";
     }
 
-    // yuv420p garantit la compatibilité avec QuickTime sur macOS
     cmd << " -c:v libx264 -pix_fmt yuv420p -preset fast -crf 18 "
         << shell_escape(output_path);
 

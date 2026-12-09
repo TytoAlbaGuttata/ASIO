@@ -13,6 +13,8 @@ namespace asio {
 
 namespace {
 
+constexpr int kLogBins = 128;
+
 std::vector<float> make_hann_window(int size) {
     std::vector<float> window(static_cast<std::size_t>(size), 1.0f);
     if (size <= 1) {
@@ -26,13 +28,50 @@ std::vector<float> make_hann_window(int size) {
     return window;
 }
 
-float compute_band_energy(float sum_sq, float peak, int count) {
+float compute_band_energy(float sum_sq, float peak, int count, float gain) {
     if (count <= 0) {
         return 0.0f;
     }
     const float rms = std::sqrt(sum_sq / static_cast<float>(count));
-    const float energy = 0.7f * peak + 0.3f * rms;
-    return std::clamp(energy, 0.0f, 1.0f);
+    const float raw = (0.65f * peak + 0.35f * rms) * gain;
+    // Compression douce pour garder des pics lisibles sans saturer en continu
+    const float shaped = std::pow(std::max(0.0f, raw), 0.72f);
+    return std::clamp(shaped, 0.0f, 1.0f);
+}
+
+std::vector<float> extract_log_spectrum(const std::vector<float>& linear_bins,
+                                        float bin_hz,
+                                        float max_freq_hz) {
+    std::vector<float> log_bins(kLogBins, 0.0f);
+    if (linear_bins.empty() || bin_hz <= 0.0f) {
+        return log_bins;
+    }
+
+    const float min_hz = 25.0f;
+    const float top_hz = std::max(min_hz * 2.0f, std::min(16000.0f, max_freq_hz));
+    const float log_ratio = top_hz / min_hz;
+    const auto max_idx = static_cast<int>(linear_bins.size()) - 1;
+
+    for (int b = 0; b < kLogBins; ++b) {
+        const float t0 = static_cast<float>(b) / static_cast<float>(kLogBins);
+        const float t1 = static_cast<float>(b + 1) / static_cast<float>(kLogBins);
+        const float f0 = min_hz * std::pow(log_ratio, t0);
+        const float f1 = min_hz * std::pow(log_ratio, t1);
+
+        const int k0 = std::clamp(static_cast<int>(std::floor(f0 / bin_hz)) - 1, 0, max_idx);
+        const int k1 = std::clamp(static_cast<int>(std::ceil(f1 / bin_hz)) - 1, k0, max_idx);
+
+        float peak = 0.0f;
+        for (int k = k0; k <= k1; ++k) {
+            peak = std::max(peak, linear_bins[static_cast<std::size_t>(k)]);
+        }
+
+        const float tilt = 1.0f + 2.4f * t0;
+        const float boosted = std::pow(std::clamp(peak * tilt * 3.0f, 0.0f, 1.5f), 0.75f);
+        log_bins[static_cast<std::size_t>(b)] = std::clamp(boosted, 0.0f, 1.0f);
+    }
+
+    return log_bins;
 }
 
 } // namespace
@@ -56,7 +95,10 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
     const int num_bins = nfft / 2;
     const float norm_scale = 4.0f / static_cast<float>(nfft);
     const float bin_hz = static_cast<float>(audio.sample_rate) / static_cast<float>(nfft);
-    const float smoothing = std::clamp(config.smoothing, 0.0f, 0.99f);
+
+    // Attaque très rapide pour éviter tout retard sur les percussions, relâchement contrôlé
+    const float release = std::clamp(config.smoothing, 0.0f, 0.99f);
+    const float attack = release * 0.12f;
 
     const pocketfft::shape_t shape{static_cast<std::size_t>(nfft)};
     const pocketfft::stride_t stride_in{static_cast<std::ptrdiff_t>(sizeof(float))};
@@ -66,6 +108,7 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
     const std::vector<float> window = make_hann_window(nfft);
     std::vector<float> windowed_input(static_cast<std::size_t>(nfft), 0.0f);
     std::vector<std::complex<float>> fft_out(static_cast<std::size_t>(num_bins + 1));
+    std::vector<float> linear_bins(static_cast<std::size_t>(num_bins), 0.0f);
 
     const double duration_sec =
         static_cast<double>(audio.samples.size()) / static_cast<double>(audio.sample_rate);
@@ -78,12 +121,17 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
     float prev_low = 0.0f;
     float prev_mid = 0.0f;
     float prev_high = 0.0f;
+    float bass_baseline = 0.0f;
+    float prev_punch = 0.0f;
+    std::vector<float> prev_bins(kLogBins, 0.0f);
 
     const auto total_samples = static_cast<long long>(audio.samples.size());
     const long long half_window = static_cast<long long>(nfft / 2);
 
     for (int f = 0; f < total_frames; ++f) {
-        const double timestamp = static_cast<double>(f) / static_cast<double>(config.fps);
+        // Milieu temporel de la frame affichée pour une synchronisation exacte
+        const double timestamp =
+            (static_cast<double>(f) + 0.5) / static_cast<double>(config.fps);
         const auto center =
             static_cast<long long>(timestamp * static_cast<double>(audio.sample_rate));
         const long long start = center - half_window;
@@ -113,13 +161,9 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
         float high_sq = 0.0f, high_peak = 0.0f;
         int high_count = 0;
 
-        SpectrumFrame frame;
-        frame.timestamp = timestamp;
-        frame.bins.reserve(static_cast<std::size_t>(num_bins));
-
         for (int k = 1; k <= num_bins; ++k) {
             const float mag = std::abs(fft_out[static_cast<std::size_t>(k)]) * norm_scale;
-            frame.bins.push_back(std::clamp(mag, 0.0f, 1.0f));
+            linear_bins[static_cast<std::size_t>(k - 1)] = mag;
 
             const float freq = static_cast<float>(k) * bin_hz;
             if (freq < 20.0f || freq > 20000.0f) {
@@ -141,23 +185,46 @@ std::vector<SpectrumFrame> SpectrumAnalyzer::analyze(const AudioData& audio,
             }
         }
 
-        const float raw_low = compute_band_energy(low_sq, low_peak, low_count);
-        const float raw_mid = compute_band_energy(mid_sq, mid_peak, mid_count);
-        const float raw_high = compute_band_energy(high_sq, high_peak, high_count);
+        const float raw_low = compute_band_energy(low_sq, low_peak, low_count, 1.35f);
+        const float raw_mid = compute_band_energy(mid_sq, mid_peak, mid_count, 1.85f);
+        const float raw_high = compute_band_energy(high_sq, high_peak, high_count, 2.60f);
+
+        auto smooth_asymmetric = [&](float prev, float current) {
+            const float coeff = (current > prev) ? attack : release;
+            return coeff * prev + (1.0f - coeff) * current;
+        };
 
         if (f == 0) {
             prev_low = raw_low;
             prev_mid = raw_mid;
             prev_high = raw_high;
+            bass_baseline = raw_low;
         } else {
-            prev_low = smoothing * prev_low + (1.0f - smoothing) * raw_low;
-            prev_mid = smoothing * prev_mid + (1.0f - smoothing) * raw_mid;
-            prev_high = smoothing * prev_high + (1.0f - smoothing) * raw_high;
+            prev_low = smooth_asymmetric(prev_low, raw_low);
+            prev_mid = smooth_asymmetric(prev_mid, raw_mid);
+            prev_high = smooth_asymmetric(prev_high, raw_high);
+            bass_baseline = 0.90f * bass_baseline + 0.10f * raw_low;
         }
 
+        // Détection d'impact sur les basses ("boum")
+        const float excess = std::max(0.0f, raw_low - bass_baseline * 1.05f);
+        const float raw_punch = std::clamp(excess * 3.2f, 0.0f, 1.0f);
+        prev_punch = (f == 0) ? raw_punch : smooth_asymmetric(prev_punch, raw_punch);
+
+        std::vector<float> log_bins =
+            extract_log_spectrum(linear_bins, bin_hz, static_cast<float>(audio.sample_rate) * 0.5f);
+        for (int b = 0; b < kLogBins; ++b) {
+            const auto idx = static_cast<std::size_t>(b);
+            prev_bins[idx] = (f == 0) ? log_bins[idx] : smooth_asymmetric(prev_bins[idx], log_bins[idx]);
+        }
+
+        SpectrumFrame frame;
+        frame.timestamp = timestamp;
         frame.low = prev_low;
         frame.mid = prev_mid;
         frame.high = prev_high;
+        frame.bins = prev_bins;
+        frame.punch = prev_punch;
         frames.push_back(std::move(frame));
     }
 

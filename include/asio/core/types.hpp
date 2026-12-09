@@ -45,7 +45,8 @@ struct SpectrumFrame {
     float low = 0.0f;           // Énergie lissée [0.0, 1.0]
     float mid = 0.0f;           // Énergie lissée [0.0, 1.0]
     float high = 0.0f;          // Énergie lissée [0.0, 1.0]
-    std::vector<float> bins;    // Détail du spectre pour les tracés fins
+    std::vector<float> bins;    // Spectre logarithmique normalisé [0.0, 1.0]
+    float punch = 0.0f;         // Impact transitoire des basses ("boum") [0.0, 1.0]
 };
 
 enum class ShapeType {
