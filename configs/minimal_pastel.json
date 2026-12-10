@@ -18,6 +18,10 @@
       "mid": "#F6BD60",
       "high": "#84A59D"
     },
+    "gradient": {
+      "type": "none"
+    },
+    "spikes": 18,
     "line_thickness": 2.5,
     "amplitude": 0.65,
     "glow": {

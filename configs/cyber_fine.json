@@ -18,6 +18,20 @@
       "mid": "#F72585",
       "high": "#4CC9F0"
     },
+    "gradient": {
+      "type": "radial",
+      "colors_end": {
+        "low": "#B5179E",
+        "mid": "#FF70A6",
+        "high": "#90E0EF"
+      }
+    },
+    "spikes": {
+      "low": 48,
+      "mid": 64,
+      "high": 96
+    },
+    "rotation_speed": -0.9,
     "line_thickness": 2.0,
     "amplitude": 0.55,
     "glow": {

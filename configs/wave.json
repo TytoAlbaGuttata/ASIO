@@ -18,6 +18,19 @@
       "mid": "#00E5FF",
       "high": "#B388FF"
     },
+    "gradient": {
+      "type": "vertical",
+      "colors_end": {
+        "low": "#FFBE0B",
+        "mid": "#90E0EF",
+        "high": "#E0AAFF"
+      }
+    },
+    "spikes": {
+      "low": 24,
+      "mid": 36,
+      "high": 48
+    },
     "line_thickness": 4.0,
     "amplitude": 1.45,
     "glow": {
