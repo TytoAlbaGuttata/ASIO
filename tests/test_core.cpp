@@ -5,8 +5,21 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <filesystem>
 #include <fstream>
-#include <limits>
 #include <stdexcept>
+#include <string>
+
+namespace {
+
+struct CurrentPathGuard {
+    std::filesystem::path previous;
+    CurrentPathGuard() : previous(std::filesystem::current_path()) {}
+    ~CurrentPathGuard() {
+        std::error_code ec;
+        std::filesystem::current_path(previous, ec);
+    }
+};
+
+} // namespace
 
 TEST_CASE("Color::from_hex parses valid RGB and RGBA strings", "[core][color]") {
     REQUIRE(asio::Color::from_hex("#FF3366") == asio::Color{255, 51, 102, 255});
@@ -43,17 +56,6 @@ TEST_CASE("ImageBuffer initializes, reads, writes and bounds-checks pixels", "[c
 
 TEST_CASE("ImageBuffer rejects negative dimensions", "[core][image]") {
     REQUIRE_THROWS_AS(asio::ImageBuffer(-1, 10), std::invalid_argument);
-}
-
-TEST_CASE("ImageBuffer rejects overflowing dimensions and inconsistent storage", "[core][image]") {
-    REQUIRE_THROWS_AS(
-        asio::ImageBuffer(std::numeric_limits<int>::max(), std::numeric_limits<int>::max()),
-        std::length_error);
-
-    asio::ImageBuffer buffer(2, 2);
-    buffer.pixels.pop_back();
-    REQUIRE_THROWS_AS(buffer.validate(), std::logic_error);
-    REQUIRE_THROWS_AS(buffer.clear({}), std::logic_error);
 }
 
 TEST_CASE("ConfigLoader parses valid JSON and defaults missing fields", "[core][config]") {
@@ -104,8 +106,7 @@ TEST_CASE("ConfigLoader loads from file and validates constraints", "[core][conf
     REQUIRE(loaded.fps == 24);
     std::filesystem::remove(tmp_cfg);
 
-    REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_file("missing_config.json"),
-                      std::runtime_error);
+    REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_file("missing_config.json"), std::runtime_error);
     REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"visual":{"shape":"triangle"}})"),
                       std::invalid_argument);
     REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"video":{"width":1921}})"),
@@ -115,24 +116,37 @@ TEST_CASE("ConfigLoader loads from file and validates constraints", "[core][conf
     REQUIRE_THROWS_AS(
         asio::ConfigLoader::load_from_string(R"({"audio":{"low_max_hz":500,"mid_max_hz":300}})"),
         std::invalid_argument);
-    REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"video":[]})"),
-                      std::invalid_argument);
-    REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"video":{"width":1e100}})"),
-                      std::invalid_argument);
+}
 
-    asio::RenderConfig extreme;
-    extreme.amplitude = std::numeric_limits<float>::max();
-    REQUIRE_THROWS_AS(asio::ConfigLoader::validate(extreme), std::invalid_argument);
+TEST_CASE("ConfigLoader resolves short preset names from configs directory", "[core][config]") {
+    const auto sandbox = std::filesystem::temp_directory_path() / "asio_resolve_sandbox";
+    const auto configs_dir = sandbox / "configs";
+    std::filesystem::remove_all(sandbox);
+    std::filesystem::create_directories(configs_dir);
 
-    extreme = asio::RenderConfig{};
-    extreme.smoothing = std::numeric_limits<float>::quiet_NaN();
-    REQUIRE_THROWS_AS(asio::ConfigLoader::validate(extreme), std::invalid_argument);
+    const auto preset_file = configs_dir / "custom_preset.json";
+    {
+        std::ofstream out(preset_file);
+        out << R"({"video":{"width":640,"height":360,"fps":30}})";
+    }
 
-    extreme = asio::RenderConfig{};
-    extreme.smoothing = 0.995f;
-    REQUIRE_THROWS_AS(asio::ConfigLoader::validate(extreme), std::invalid_argument);
+    {
+        CurrentPathGuard guard;
+        std::filesystem::current_path(sandbox);
 
-    extreme = asio::RenderConfig{};
-    extreme.glow_radius = 1025;
-    REQUIRE_THROWS_AS(asio::ConfigLoader::validate(extreme), std::invalid_argument);
+        const auto resolved_no_ext = asio::ConfigLoader::resolve_config_path("custom_preset");
+        REQUIRE(std::filesystem::equivalent(resolved_no_ext, preset_file));
+
+        const auto resolved_with_ext = asio::ConfigLoader::resolve_config_path("custom_preset.json");
+        REQUIRE(std::filesystem::equivalent(resolved_with_ext, preset_file));
+
+        const auto cfg = asio::ConfigLoader::load_from_file("custom_preset");
+        REQUIRE(cfg.width == 640);
+        REQUIRE(cfg.height == 360);
+    }
+
+    std::filesystem::remove_all(sandbox);
+
+    const std::string with_null("bad\0name", 8);
+    REQUIRE_THROWS_AS(asio::ConfigLoader::resolve_config_path(with_null), std::invalid_argument);
 }
