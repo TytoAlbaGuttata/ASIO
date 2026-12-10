@@ -7,12 +7,12 @@
 namespace asio {
 
 class PostProcessor {
-public:
+  public:
     void process(ImageBuffer& buffer, const RenderConfig& config);
 
     static void apply_glow(ImageBuffer& buffer, const RenderConfig& config);
 
-private:
+  private:
     int cached_radius_ = -1;
     std::vector<float> kernel_;
     std::vector<float> source_rgb_;

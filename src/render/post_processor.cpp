@@ -85,19 +85,17 @@ void PostProcessor::process(ImageBuffer& buffer, const RenderConfig& config) {
             for (int k = -radius; k <= radius; ++k) {
                 const int sx = std::clamp(x + k, 0, w - 1);
                 const float weight = kernel_[static_cast<std::size_t>(k + radius)];
-                const std::size_t idx =
-                    (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
-                     static_cast<std::size_t>(sx)) *
-                    3;
+                const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+                                         static_cast<std::size_t>(sx)) *
+                                        3;
                 acc_r += source_rgb_[idx] * weight;
                 acc_g += source_rgb_[idx + 1] * weight;
                 acc_b += source_rgb_[idx + 2] * weight;
             }
 
-            const std::size_t dst_idx =
-                (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
-                 static_cast<std::size_t>(x)) *
-                3;
+            const std::size_t dst_idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+                                         static_cast<std::size_t>(x)) *
+                                        3;
             temp_rgb_[dst_idx] = acc_r;
             temp_rgb_[dst_idx + 1] = acc_g;
             temp_rgb_[dst_idx + 2] = acc_b;
@@ -123,10 +121,9 @@ void PostProcessor::process(ImageBuffer& buffer, const RenderConfig& config) {
                 acc_b += temp_rgb_[idx + 2] * weight;
             }
 
-            const std::size_t dst_idx =
-                (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
-                 static_cast<std::size_t>(x)) *
-                3;
+            const std::size_t dst_idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+                                         static_cast<std::size_t>(x)) *
+                                        3;
             blurred_rgb_[dst_idx] = acc_r;
             blurred_rgb_[dst_idx + 1] = acc_g;
             blurred_rgb_[dst_idx + 2] = acc_b;
@@ -142,12 +139,10 @@ void PostProcessor::process(ImageBuffer& buffer, const RenderConfig& config) {
         out[rgba_idx] = static_cast<uint8_t>(std::clamp(
             static_cast<float>(out[rgba_idx]) + blurred_rgb_[rgb_idx] * intensity, 0.0f, 255.0f));
         out[rgba_idx + 1] = static_cast<uint8_t>(std::clamp(
-            static_cast<float>(out[rgba_idx + 1]) + blurred_rgb_[rgb_idx + 1] * intensity,
-            0.0f,
+            static_cast<float>(out[rgba_idx + 1]) + blurred_rgb_[rgb_idx + 1] * intensity, 0.0f,
             255.0f));
         out[rgba_idx + 2] = static_cast<uint8_t>(std::clamp(
-            static_cast<float>(out[rgba_idx + 2]) + blurred_rgb_[rgb_idx + 2] * intensity,
-            0.0f,
+            static_cast<float>(out[rgba_idx + 2]) + blurred_rgb_[rgb_idx + 2] * intensity, 0.0f,
             255.0f));
     }
 }
