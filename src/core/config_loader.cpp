@@ -8,6 +8,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <cstdlib>
 
 namespace asio {
 
@@ -216,22 +217,59 @@ RenderConfig ConfigLoader::load_from_string(std::string_view json_text) {
     return config;
 }
 
-RenderConfig ConfigLoader::load_from_file(const std::filesystem::path& path) {
+std::filesystem::path ConfigLoader::resolve_config_path(const std::filesystem::path& path) {
     if (path.native().find(std::filesystem::path::value_type{}) !=
         std::filesystem::path::string_type::npos) {
         throw std::invalid_argument("Config path contains a null character");
     }
-    if (!std::filesystem::exists(path)) {
-        throw std::runtime_error("Config file does not exist: " + path.string());
+    if (path.empty()) {
+        throw std::runtime_error("Config file does not exist: ");
     }
-    std::ifstream file(path);
+    if (std::filesystem::exists(path)) {
+        return path;
+    }
+
+    if (!path.has_parent_path()) {
+        std::string filename = path.filename().string();
+        if (path.extension() != ".json") {
+            filename += ".json";
+        }
+
+        const std::filesystem::path local_candidate = std::filesystem::path("configs") / filename;
+        if (std::filesystem::exists(local_candidate)) {
+            return local_candidate;
+        }
+
+        if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
+            const std::filesystem::path user_candidate =
+                std::filesystem::path(home) / ".config" / "asio" / filename;
+            if (std::filesystem::exists(user_candidate)) {
+                return user_candidate;
+            }
+        }
+
+#ifdef ASIO_INSTALL_DATADIR
+        const std::filesystem::path system_candidate =
+            std::filesystem::path(ASIO_INSTALL_DATADIR) / "configs" / filename;
+        if (std::filesystem::exists(system_candidate)) {
+            return system_candidate;
+        }
+#endif
+    }
+
+    throw std::runtime_error("Config file does not exist: " + path.string());
+}
+
+RenderConfig ConfigLoader::load_from_file(const std::filesystem::path& path) {
+    const std::filesystem::path resolved = resolve_config_path(path);
+    std::ifstream file(resolved);
     if (!file) {
-        throw std::runtime_error("Failed to open config file: " + path.string());
+        throw std::runtime_error("Failed to open config file: " + resolved.string());
     }
     std::ostringstream buffer;
     buffer << file.rdbuf();
     if (file.bad()) {
-        throw std::runtime_error("Failed to read config file: " + path.string());
+        throw std::runtime_error("Failed to read config file: " + resolved.string());
     }
     return load_from_string(buffer.str());
 }

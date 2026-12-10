@@ -37,6 +37,12 @@ add_library(asio_core STATIC
     src/core/config_loader.cpp
 )
 
+include(GNUInstallDirs)
+
+target_compile_definitions(asio_core PRIVATE
+    ASIO_INSTALL_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/asio"
+)
+
 target_include_directories(asio_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -128,6 +134,12 @@ install(DIRECTORY configs/
 
 install(FILES README.md CHANGELOG.md
     DESTINATION ${CMAKE_INSTALL_DOCDIR}
+)
+
+add_custom_target(reinstall
+    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}" --target asio -j
+    COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --prefix "${CMAKE_INSTALL_PREFIX}"
+    COMMENT "Rebuilding and reinstalling asio"
 )
 
 set(CPACK_PACKAGE_NAME "asio")
