@@ -6,6 +6,7 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 
 ### Ajouté
 - Suite de benchmarks isolés (`benchmarks/bench_pipeline.cpp`, cible optionnelle `ASIO_BUILD_BENCHMARKS`) mesurant l'analyse FFT, le rendu géométrique et le post-traitement sur 720p, 1080p et 4K avec export JSON.
+- Option `--draft` en ligne de commande pour générer rapidement des prévisualisations en demi-résolution sans effet de lueur.
 
 ## [0.1.1] - 2026-12-09
 

@@ -239,11 +239,11 @@ cpack --config build/CPackConfig.cmake -B dist
 ### Syntaxe de la ligne de commande
 
 ```bash
-./build/asio -i <fichier_audio> [-o <sortie>] [-c <config.json>] [-s circle|line] [--frame <index> | --time <sec>] [--no-glow]
+./build/asio -i <fichier_audio> [-o <sortie>] [-c <config.json>] [-s circle|line] [--frame <index> | --time <sec>] [--no-glow] [--draft]
 ```
 
 | Option | Forme longue | Description | Valeur par défaut |
-| :--- | :--- | :--- | :--- |
+| --- | --- | --- | --- |
 | `-i <chemin>` | `--input <chemin>` | Fichier audio en entrée (obligatoire) | — |
 | `-o <chemin>` | `--output <chemin>` | Chemin du fichier généré (`.mp4`, `.png`, `.jpg`, `.webp`) | `output.mp4` (ou `output.png` en mode image) |
 | `-c <chemin>` | `--config <chemin>` | Fichier de configuration JSON | Valeurs internes |
@@ -251,6 +251,7 @@ cpack --config build/CPackConfig.cmake -B dist
 | — | `--frame <index>` | Exporte uniquement la frame d'index donné (base 0) | — |
 | — | `--time <secondes>` | Exporte uniquement la frame correspondant à l'instant donné | — |
 | — | `--no-glow` | Désactive le post-traitement lumineux | Activé |
+| — | `--draft` | Mode brouillon : divise la résolution par deux et désactive la lueur | Désactivé |
 | `-h` | `--help` | Affiche l'aide du programme | — |
 
 ### Exemples d'exécution
@@ -274,6 +275,11 @@ Générer rapidement des aperçus PNG à un instant précis pour comparer les di
 ./build/asio -i files/demo.mp3 -c configs/bass_boost.json --time 15.5 -o img/preview_bass.png
 ./build/asio -i files/demo.mp3 -c configs/minimal_pastel.json --time 15.5 -o img/preview_pastel.png
 ./build/asio -i files/demo.mp3 -c configs/cyber_fine.json --frame 450 -o apercu_cyber.png
+```
+
+```bash
+# Générer rapidement un brouillon vidéo en demi-résolution sans effet de lueur
+./build/asio -i files/demo.mp3 -c configs/default.json --draft -o brouillon.mp4
 ```
 
 À la fin du traitement, le programme affiche le détail du temps passé dans chaque module :
