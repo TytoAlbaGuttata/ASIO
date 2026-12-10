@@ -24,6 +24,7 @@ ASIO analyse le contenu fréquentiel d'un fichier audio (MP3, WAV, FLAC) image p
 - [Prérequis et installation](#prérequis-et-installation)
 - [Utilisation](#utilisation)
 - [Tests et validation](#tests-et-validation)
+- [Benchmarks](#benchmarks)
 - [Pistes d'évolution](#pistes-dévolution)
 - [Contribution](#contribution)
 - [Licence](#licence)
@@ -169,6 +170,8 @@ ASIO/
 │   │   └── video_writer.cpp
 │   └── cli/
 │       └── cli.cpp
+├── benchmarks/                     # 
+│   └── bench_pipeline.cpp
 └── tests/                          # Suite de tests unitaires et d'intégration
     ├── test_helpers.hpp            # Génération synthétique de signaux et fichiers WAV
     ├── test_core.cpp
@@ -348,6 +351,25 @@ Couverture actuelle :
 - **`render` :** mélange alpha des pixels, remplissage des aires empilées, déplacement des couches supérieures lors d'un pic de basses, diffusion lumineuse du `PostProcessor` et export d'image fixe via `ImageWriter`.
 - **`video` et `cli` :** construction des commandes FFmpeg, écriture de flux vidéo, sémantique de déplacement (`move`) et validation des arguments du terminal (dont `--frame` et `--time`).
 - **`integration` :** exécution complète du pipeline sur signal composite jusqu'à la vérification des flux vidéo H.264 et audio AAC via `ffprobe`.
+
+---
+
+## Benchmarks
+
+Le projet inclut un programme de mesure de performances isolées (`benchmarks/bench_pipeline.cpp`) permettant d'évaluer la latence et le débit de l'analyse FFT, des moteurs de rendu et du post-traitement lumineux sans dépendre des entrées/sorties disque ni de FFmpeg.
+
+La compilation des benchmarks est désactivée par défaut (`ASIO_BUILD_BENCHMARKS=OFF`). Pour compiler et exécuter la suite de mesures :
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DASIO_BUILD_BENCHMARKS=ON
+cmake --build build --target asio_bench -j
+./build/asio_bench
+```
+
+Options disponibles :
+
+- `-n, --iterations <nombre>` : définit le nombre d'itérations mesurées par résolution (défaut : `40`).
+- `--json <chemin>` : exporte les statistiques (moyenne, médiane, P95, FPS et mégapixels par seconde) au format JSON.
 
 ---
 

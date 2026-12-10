@@ -17,3 +17,7 @@ demo_*.mp4
 .idea/
 *.swp
 .DS_Store
+
+# Fichiers temporaires
+*.tmp
+.cache/
