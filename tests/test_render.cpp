@@ -165,3 +165,86 @@ TEST_CASE("PostProcessor spreads light only when glow is enabled and reuses buff
         REQUIRE(reused_buf.pixels == fresh_buf.pixels);
     }
 }
+
+TEST_CASE("CircleRenderer applies spikes, rotation_speed and radial gradients", "[render][circle]") {
+    asio::RenderConfig base_cfg;
+    base_cfg.width = 200;
+    base_cfg.height = 200;
+    base_cfg.background_color = asio::Color{0, 0, 0, 255};
+    base_cfg.line_thickness = 0.0f;
+
+    std::vector<float> varied_bins(128, 0.1f);
+    for (std::size_t i = 0; i < varied_bins.size(); i += 3) {
+        varied_bins[i] = 0.9f;
+    }
+
+    const asio::SpectrumFrame frame_t0{0.0, 0.6f, 0.5f, 0.4f, varied_bins, 0.3f};
+    const asio::SpectrumFrame frame_t1{1.0, 0.6f, 0.5f, 0.4f, varied_bins, 0.3f};
+    const auto renderer = asio::create_renderer(asio::ShapeType::Circle);
+
+    SECTION("Rotation speed rotates angular geometry over time") {
+        asio::RenderConfig rot_cfg = base_cfg;
+        rot_cfg.rotation_speed = 1.2f;
+
+        asio::ImageBuffer buf0(200, 200, rot_cfg.background_color);
+        asio::ImageBuffer buf1(200, 200, rot_cfg.background_color);
+        renderer->render(frame_t0, rot_cfg, buf0);
+        renderer->render(frame_t1, rot_cfg, buf1);
+
+        REQUIRE(buf0.pixels != buf1.pixels);
+    }
+
+    SECTION("Spikes count changes outer contour") {
+        asio::RenderConfig few_spikes = base_cfg;
+        few_spikes.low_spikes = 6;
+        few_spikes.mid_spikes = 8;
+        few_spikes.high_spikes = 10;
+
+        asio::RenderConfig many_spikes = base_cfg;
+        many_spikes.low_spikes = 48;
+        many_spikes.mid_spikes = 64;
+        many_spikes.high_spikes = 80;
+
+        asio::ImageBuffer buf_few(200, 200, base_cfg.background_color);
+        asio::ImageBuffer buf_many(200, 200, base_cfg.background_color);
+        renderer->render(frame_t0, few_spikes, buf_few);
+        renderer->render(frame_t0, many_spikes, buf_many);
+
+        REQUIRE(buf_few.pixels != buf_many.pixels);
+    }
+
+    SECTION("Radial gradient interpolates toward end color") {
+        asio::RenderConfig grad_cfg = base_cfg;
+        grad_cfg.low_color = asio::Color{200, 0, 0, 255};
+        grad_cfg.low_color_end = asio::Color{0, 0, 200, 255};
+        grad_cfg.gradient_type = asio::GradientType::Radial;
+
+        asio::ImageBuffer buf(200, 200, grad_cfg.background_color);
+        renderer->render(frame_t0, grad_cfg, buf);
+
+        const asio::Color center = buf.get_pixel(100, 100);
+        REQUIRE(center.r > center.b);
+    }
+}
+
+TEST_CASE("LineRenderer applies vertical gradient across stacked bands", "[render][line]") {
+    asio::RenderConfig config;
+    config.width = 160;
+    config.height = 160;
+    config.background_color = asio::Color{0, 0, 0, 255};
+    config.line_thickness = 0.0f;
+    config.low_color = asio::Color{220, 20, 20, 255};
+    config.low_color_end = asio::Color{20, 20, 220, 255};
+    config.gradient_type = asio::GradientType::Vertical;
+
+    const auto renderer = asio::create_renderer(asio::ShapeType::Line);
+    const asio::SpectrumFrame frame{0.0, 0.9f, 0.2f, 0.2f, std::vector<float>(128, 0.5f), 0.5f};
+
+    asio::ImageBuffer buf(config.width, config.height, config.background_color);
+    renderer->render(frame, config, buf);
+
+    const asio::Color bottom_px = buf.get_pixel(80, 158);
+    const asio::Color upper_low_px = buf.get_pixel(80, 128);
+    REQUIRE(bottom_px.r > bottom_px.b);
+    REQUIRE(upper_low_px.b > bottom_px.b);
+}

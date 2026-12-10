@@ -150,3 +150,63 @@ TEST_CASE("ConfigLoader resolves short preset names from configs directory", "[c
     const std::string with_null("bad\0name", 8);
     REQUIRE_THROWS_AS(asio::ConfigLoader::resolve_config_path(with_null), std::invalid_argument);
 }
+
+TEST_CASE("ConfigLoader parses spikes, rotation_speed and gradients", "[core][config]") {
+    SECTION("Integer spikes scales layers proportionally and radial gradient derives end colors") {
+        const std::string json = R"({
+            "visual": {
+                "shape": "circle",
+                "colors": { "low": "#800000", "mid": "#008000", "high": "#000080" },
+                "spikes": 14,
+                "rotation_speed": -1.25,
+                "gradient": { "type": "radial" }
+            }
+        })";
+
+        const asio::RenderConfig cfg = asio::ConfigLoader::load_from_string(json);
+        REQUIRE(cfg.low_spikes == 14);
+        REQUIRE(cfg.mid_spikes == 20);
+        REQUIRE(cfg.high_spikes == 26);
+        REQUIRE_THAT(cfg.rotation_speed, Catch::Matchers::WithinAbs(-1.25f, 1e-5f));
+        REQUIRE(cfg.gradient_type == asio::GradientType::Radial);
+        REQUIRE(cfg.low_color_end.r > cfg.low_color.r);
+        REQUIRE(cfg.mid_color_end.g > cfg.mid_color.g);
+        REQUIRE(cfg.high_color_end.b > cfg.high_color.b);
+    }
+
+    SECTION("Per-layer spikes and explicit vertical gradient colors_end") {
+        const std::string json = R"({
+            "visual": {
+                "shape": "line",
+                "spikes": { "low": 10, "mid": 24, "high": 48 },
+                "gradient": {
+                    "type": "vertical",
+                    "colors_end": { "low": "#112233", "mid": "#445566", "high": "#778899" }
+                }
+            }
+        })";
+
+        const asio::RenderConfig cfg = asio::ConfigLoader::load_from_string(json);
+        REQUIRE(cfg.low_spikes == 10);
+        REQUIRE(cfg.mid_spikes == 24);
+        REQUIRE(cfg.high_spikes == 48);
+        REQUIRE(cfg.gradient_type == asio::GradientType::Vertical);
+        REQUIRE(cfg.low_color_end == asio::Color{0x11, 0x22, 0x33, 255});
+        REQUIRE(cfg.mid_color_end == asio::Color{0x44, 0x55, 0x66, 255});
+        REQUIRE(cfg.high_color_end == asio::Color{0x77, 0x88, 0x99, 255});
+    }
+
+    SECTION("Invalid spikes, rotation_speed or gradient values throw") {
+        REQUIRE_THROWS_AS(asio::ConfigLoader::load_from_string(R"({"visual":{"spikes":2}})"),
+                          std::invalid_argument);
+        REQUIRE_THROWS_AS(
+            asio::ConfigLoader::load_from_string(R"({"visual":{"spikes":{"low":600}}})"),
+            std::invalid_argument);
+        REQUIRE_THROWS_AS(
+            asio::ConfigLoader::load_from_string(R"({"visual":{"rotation_speed":150.0}})"),
+            std::invalid_argument);
+        REQUIRE_THROWS_AS(
+            asio::ConfigLoader::load_from_string(R"({"visual":{"gradient":{"type":"diagonal"}}})"),
+            std::invalid_argument);
+    }
+}
