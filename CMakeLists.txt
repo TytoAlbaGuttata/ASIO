@@ -162,5 +162,19 @@ target_link_libraries(asio_tests
         Catch2::Catch2WithMain
 )
 
+# Benchmarks
+option(ASIO_BUILD_BENCHMARKS "Build performance benchmarks" OFF)
+
+if(ASIO_BUILD_BENCHMARKS)
+    add_executable(asio_bench
+        benchmarks/bench_pipeline.cpp
+    )
+    target_link_libraries(asio_bench PRIVATE
+        asio_core
+        asio_audio
+        asio_render
+    )
+endif()
+
 target_compile_options(asio_tests PRIVATE -Wall -Wextra -Wpedantic)
 catch_discover_tests(asio_tests)
