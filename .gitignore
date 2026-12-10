@@ -20,4 +20,4 @@ demo_*.mp4
 
 # Fichiers temporaires
 *.tmp
-.cache/*
+.cache/
