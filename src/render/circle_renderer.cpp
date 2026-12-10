@@ -1,125 +1,166 @@
 #include "asio/render/circle_renderer.hpp"
 
 #include "asio/render/canvas.hpp"
+#include "asio/render/line_renderer.hpp"
+#include "asio/render/renderer.hpp"
 #include "render_utils.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <numbers>
-#include <vector>
-
+#include <stdexcept>
 namespace asio {
 
-namespace {
+void CircleRenderer::render(const SpectrumFrame& frame,
+                            const RenderConfig& config,
+                            ImageBuffer& buffer) {
+    render_detail::validate_frame_and_buffer(frame, config, buffer);
+    buffer.clear(config.background_color);
 
-std::vector<float> build_smooth_radial_thickness(int angular_samples, int control_points,
-                                                 std::size_t seed, float base_thickness,
-                                                 float max_spike_height, float band_energy,
-                                                 const std::vector<float>& bins,
-                                                 std::size_t bin_start, std::size_t bin_end) {
-    // Nombre pair pour alterner crêtes et creux sans couture au bouclage 2*pi
-    const int n = std::max(8, (control_points / 2) * 2);
-    std::vector<float> ctrl(static_cast<std::size_t>(n), base_thickness);
+    const float cx = static_cast<float>(config.width) * 0.5f;
+    const float cy = static_cast<float>(config.height) * 0.5f;
+    const float min_dim = static_cast<float>(std::min(config.width, config.height));
 
-    constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
-
-    for (int i = 0; i < n; ++i) {
-        const float angle = (static_cast<float>(i) / static_cast<float>(n)) * kTwoPi;
-        const float spec =
-            render_detail::sample_spectrum(band_energy, bins, bin_start, bin_end, i, seed);
-
-        const bool is_crest = (i % 2 == 1);
-        const float macro = 0.72f + 0.28f * std::sin(angle * 2.0f + static_cast<float>(seed)) *
-                                        std::cos(angle * 3.0f);
-        const float contour =
-            is_crest ? (0.65f + 0.35f * macro)
-                     : (0.18f + 0.20f * std::cos(angle * 3.0f + static_cast<float>(seed)));
-
-        const float shaped = std::pow(std::clamp(spec, 0.0f, 1.2f), 1.25f);
-        ctrl[static_cast<std::size_t>(i)] = base_thickness + max_spike_height * shaped * contour;
-    }
-
-    // Spline Catmull-Rom périodique autour du cercle complet
-    std::vector<float> profile(static_cast<std::size_t>(angular_samples), base_thickness);
-    const float step = static_cast<float>(n) / static_cast<float>(angular_samples);
-    const auto un = static_cast<std::size_t>(n);
-
-    for (int i = 0; i < angular_samples; ++i) {
-        const float pos = static_cast<float>(i) * step;
-        const auto idx = static_cast<std::size_t>(pos) % un;
-        const float frac = pos - std::floor(pos);
-
-        const float p0 = ctrl[(idx + un - 1) % un];
-        const float p1 = ctrl[idx];
-        const float p2 = ctrl[(idx + 1) % un];
-        const float p3 = ctrl[(idx + 2) % un];
-
-        profile[static_cast<std::size_t>(i)] =
-            std::max(base_thickness * 0.85f, render_detail::catmull_rom(p0, p1, p2, p3, frac));
-    }
-
-    return profile;
-}
-
-} // namespace
-
-void CircleRenderer::render(const SpectrumFrame& frame, const RenderConfig& config,
-                            ImageBuffer& target) {
-    render_detail::validate_render_input(frame, config, target);
-    target.clear(config.background_color);
-
-    const float cx = static_cast<float>(target.width) * 0.5f;
-    const float cy = static_cast<float>(target.height) * 0.5f;
-    const float min_dim = static_cast<float>(std::min(target.width, target.height));
-    const float amp = std::max(0.0f, config.amplitude);
+    const auto low_pts = render_detail::sample_band_control_points(
+        frame.bins, 0.0f, 0.25f, config.low_spikes, frame.low, frame.punch, config.amplitude);
+    const auto mid_pts = render_detail::sample_band_control_points(
+        frame.bins, 0.20f, 0.65f, config.mid_spikes, frame.mid, frame.punch * 0.4f, config.amplitude);
+    const auto high_pts = render_detail::sample_band_control_points(frame.bins,
+                                                                    0.55f,
+                                                                    1.0f,
+                                                                    config.high_spikes,
+                                                                    frame.high,
+                                                                    frame.punch * 0.2f,
+                                                                    config.amplitude);
 
     constexpr int kAngularSamples = 720;
-    const std::size_t total_bins = frame.bins.size();
-    const std::size_t low_end = total_bins / 4;
-    const std::size_t mid_end = (total_bins / 3) * 2 + ((total_bins % 3) * 2) / 3;
+    constexpr float kTwoPi = 2.0f * static_cast<float>(std::numbers::pi);
+    const float angle_offset = static_cast<float>(frame.timestamp) * config.rotation_speed;
 
-    const float punch_px = min_dim * 0.05f * frame.punch * amp;
+    const float base_low_r =
+        min_dim * (0.09f + 0.06f * std::clamp(frame.low * config.amplitude, 0.0f, 1.5f) +
+                   0.03f * frame.punch);
 
-    // 1. Disque central : basses
-    const auto low_thick =
-        build_smooth_radial_thickness(kAngularSamples, 28, 1, min_dim * 0.075f + punch_px,
-                                      min_dim * 0.065f * amp, frame.low, frame.bins, 0, low_end);
-
-    // 2. Couronne intermédiaire : médiums (épaisseur renforcée pour rester bien visible)
-    const auto mid_thick = build_smooth_radial_thickness(kAngularSamples, 40, 5, min_dim * 0.075f,
-                                                         min_dim * 0.070f * amp, frame.mid,
-                                                         frame.bins, low_end, mid_end);
-
-    // 3. Couronne externe : aigus
-    const auto high_thick = build_smooth_radial_thickness(kAngularSamples, 52, 11, min_dim * 0.055f,
-                                                          min_dim * 0.075f * amp, frame.high,
-                                                          frame.bins, mid_end, total_bins);
-
-    std::vector<float> r_low(kAngularSamples);
-    std::vector<float> r_mid(kAngularSamples);
-    std::vector<float> r_high(kAngularSamples);
+    std::array<float, kAngularSamples> r_low{};
+    std::array<float, kAngularSamples> r_mid{};
+    std::array<float, kAngularSamples> r_high{};
+    float max_outer_r = 0.0f;
 
     for (int i = 0; i < kAngularSamples; ++i) {
+        const float theta = (static_cast<float>(i) / static_cast<float>(kAngularSamples)) * kTwoPi;
+        const float u = (theta - angle_offset) / kTwoPi;
+
+        const float lv = render_detail::eval_closed_catmull_rom(low_pts, u);
+        const float mv = render_detail::eval_closed_catmull_rom(mid_pts, u);
+        const float hv = render_detail::eval_closed_catmull_rom(high_pts, u);
+
+        const float rl = base_low_r + min_dim * 0.085f * lv;
+        const float rm = rl + min_dim * (0.045f + 0.095f * mv);
+        const float rh = rm + min_dim * (0.035f + 0.085f * hv);
+
         const auto idx = static_cast<std::size_t>(i);
-        r_low[idx] = low_thick[idx];
-        r_mid[idx] = r_low[idx] + mid_thick[idx];
-        r_high[idx] = r_mid[idx] + high_thick[idx];
+        r_low[idx] = rl;
+        r_mid[idx] = rm;
+        r_high[idx] = rh;
+        max_outer_r = std::max(max_outer_r, rh);
     }
 
-    const float crest_w = std::max(1.5f, config.line_thickness * 0.45f);
+    const float half_crest = std::max(0.0f, config.line_thickness * 0.5f);
+    const float bound_r = max_outer_r + half_crest + 2.0f;
 
-    canvas::fill_stacked_radial_band(target, cx, cy, {}, r_low,
-                                     render_detail::scale_color(config.low_color, 0.88f),
-                                     render_detail::scale_color(config.low_color, 1.15f), crest_w);
+    const int x_min = std::max(0, static_cast<int>(std::floor(cx - bound_r)));
+    const int x_max = std::min(config.width - 1, static_cast<int>(std::ceil(cx + bound_r)));
+    const int y_min = std::max(0, static_cast<int>(std::floor(cy - bound_r)));
+    const int y_max = std::min(config.height - 1, static_cast<int>(std::ceil(cy + bound_r)));
 
-    canvas::fill_stacked_radial_band(target, cx, cy, r_low, r_mid,
-                                     render_detail::scale_color(config.mid_color, 0.88f),
-                                     render_detail::scale_color(config.mid_color, 1.15f), crest_w);
+    const Color low_crest =
+        render_detail::lerp_color(config.low_color_end, Color{255, 255, 255, 255}, 0.25f);
+    const Color mid_crest =
+        render_detail::lerp_color(config.mid_color_end, Color{255, 255, 255, 255}, 0.25f);
+    const Color high_crest =
+        render_detail::lerp_color(config.high_color_end, Color{255, 255, 255, 255}, 0.25f);
 
-    canvas::fill_stacked_radial_band(target, cx, cy, r_mid, r_high,
-                                     render_detail::scale_color(config.high_color, 0.88f),
-                                     render_detail::scale_color(config.high_color, 1.15f), crest_w);
+    const float inv_height = 1.0f / static_cast<float>(config.height);
+
+    for (int y = y_min; y <= y_max; ++y) {
+        const float py = static_cast<float>(y) + 0.5f;
+        const float dy = py - cy;
+        const float vert_t = std::clamp(1.0f - py * inv_height, 0.0f, 1.0f);
+
+        for (int x = x_min; x <= x_max; ++x) {
+            const float px = static_cast<float>(x) + 0.5f;
+            const float dx = px - cx;
+            const float dist = std::hypot(dx, dy);
+
+            float theta = std::atan2(dy, dx);
+            if (theta < 0.0f) {
+                theta += kTwoPi;
+            }
+            const float f_idx = (theta / kTwoPi) * static_cast<float>(kAngularSamples);
+            const int idx0 = static_cast<int>(f_idx) % kAngularSamples;
+            const int idx1 = (idx0 + 1) % kAngularSamples;
+            const float frac = f_idx - std::floor(f_idx);
+
+            const auto i0 = static_cast<std::size_t>(idx0);
+            const auto i1 = static_cast<std::size_t>(idx1);
+            const float rl = r_low[i0] * (1.0f - frac) + r_low[i1] * frac;
+            const float rm = r_mid[i0] * (1.0f - frac) + r_mid[i1] * frac;
+            const float rh = r_high[i0] * (1.0f - frac) + r_high[i1] * frac;
+
+            if (dist > rh + half_crest + 1.5f) {
+                continue;
+            }
+
+            auto draw_disk = [&](float radius,
+                                 float inner_r,
+                                 Color c_start,
+                                 Color c_end,
+                                 Color crest) {
+                const float cov =
+                    1.0f - render_detail::smoothstep(radius - 0.75f, radius + 0.75f, dist);
+                if (cov <= 0.0f) {
+                    return;
+                }
+
+                float grad_t = 0.0f;
+                if (config.gradient_type == GradientType::Radial) {
+                    grad_t = std::clamp(
+                        (dist - inner_r) / std::max(1.0f, radius - inner_r), 0.0f, 1.0f);
+                } else if (config.gradient_type == GradientType::Vertical) {
+                    grad_t = vert_t;
+                }
+
+                Color col = render_detail::lerp_color(c_start, c_end, grad_t);
+                if (half_crest > 0.0f) {
+                    const float d_edge = std::abs(dist - radius);
+                    if (d_edge <= half_crest + 0.75f) {
+                        const float c_alpha =
+                            1.0f - render_detail::smoothstep(
+                                       half_crest - 0.5f, half_crest + 0.75f, d_edge);
+                        col = render_detail::lerp_color(col, crest, c_alpha * 0.75f);
+                    }
+                }
+                canvas::blend_pixel(buffer, x, y, col, cov);
+            };
+
+            draw_disk(rh, rm, config.high_color, config.high_color_end, high_crest);
+            draw_disk(rm, rl, config.mid_color, config.mid_color_end, mid_crest);
+            draw_disk(rl, 0.0f, config.low_color, config.low_color_end, low_crest);
+        }
+    }
+}
+
+std::unique_ptr<IRenderer> create_renderer(ShapeType shape) {
+    switch (shape) {
+        case ShapeType::Circle:
+            return std::make_unique<CircleRenderer>();
+        case ShapeType::Line:
+            return std::make_unique<LineRenderer>();
+    }
+    throw std::invalid_argument("Unsupported shape type");
 }
 
 } // namespace asio

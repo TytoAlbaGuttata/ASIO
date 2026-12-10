@@ -1,21 +1,47 @@
 #pragma once
 
 #include "asio/core/config_loader.hpp"
+#include "asio/core/types.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
+#include <span>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace asio::render_detail {
 
-inline Color scale_color(Color color, float factor) {
-    const auto scale = [factor](uint8_t channel) -> uint8_t {
-        return static_cast<uint8_t>(std::clamp(static_cast<float>(channel) * factor, 0.0f, 255.0f));
+inline void validate_frame_and_buffer(const SpectrumFrame& frame,
+                                      const RenderConfig& config,
+                                      const ImageBuffer& buffer) {
+    ConfigLoader::validate(config);
+    buffer.validate();
+    if (buffer.width != config.width || buffer.height != config.height) {
+        throw std::invalid_argument("Target buffer dimensions do not match configuration");
+    }
+    if (frame.bins.empty()) {
+        throw std::invalid_argument("SpectrumFrame bins cannot be empty");
+    }
+}
+
+inline Color lerp_color(Color a, Color b, float t) {
+    const float clamped = std::clamp(t, 0.0f, 1.0f);
+    const auto mix = [clamped](uint8_t c0, uint8_t c1) -> uint8_t {
+        const float v = static_cast<float>(c0) +
+                        (static_cast<float>(c1) - static_cast<float>(c0)) * clamped;
+        return static_cast<uint8_t>(std::clamp(std::lround(v), 0L, 255L));
     };
-    return Color{scale(color.r), scale(color.g), scale(color.b), 255};
+    return Color{mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)};
+}
+
+inline float smoothstep(float edge0, float edge1, float x) {
+    if (edge1 <= edge0) {
+        return (x >= edge1) ? 1.0f : 0.0f;
+    }
+    const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
 }
 
 inline float catmull_rom(float p0, float p1, float p2, float p3, float t) {
@@ -25,43 +51,100 @@ inline float catmull_rom(float p0, float p1, float p2, float p3, float t) {
                    (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
 }
 
-inline float sample_spectrum(float band_energy, const std::vector<float>& bins,
-                             std::size_t bin_start, std::size_t bin_end, int control_index,
-                             std::size_t seed) {
-    if (bins.empty() || bin_end <= bin_start) {
-        return band_energy;
+inline std::vector<float> sample_band_control_points(std::span<const float> bands,
+                                                     float start_ratio,
+                                                     float end_ratio,
+                                                     int count,
+                                                     float band_energy,
+                                                     float punch,
+                                                     float amplitude) {
+    const int n = std::max(3, count);
+    std::vector<float> pts(static_cast<std::size_t>(n), 0.0f);
+    const std::size_t total_bands = bands.size();
+
+    const auto start_idx = static_cast<std::size_t>(std::clamp(
+        start_ratio * static_cast<float>(total_bands), 0.0f, static_cast<float>(total_bands - 1)));
+    const auto end_idx =
+        static_cast<std::size_t>(std::clamp(end_ratio * static_cast<float>(total_bands),
+                                            static_cast<float>(start_idx + 1),
+                                            static_cast<float>(total_bands)));
+    const std::size_t span_len = std::max<std::size_t>(1, end_idx - start_idx);
+
+    constexpr float kTwoPi = 2.0f * static_cast<float>(std::numbers::pi);
+
+    for (int i = 0; i < n; ++i) {
+        const float u = static_cast<float>(i) / static_cast<float>(n);
+        const float pos = u * static_cast<float>(span_len - 1);
+        const auto i0 = std::min(end_idx - 1, start_idx + static_cast<std::size_t>(pos));
+        const auto i1 = std::min(end_idx - 1, i0 + 1);
+        const float frac = pos - std::floor(pos);
+
+        const float raw_bin = bands[i0] * (1.0f - frac) + bands[i1] * frac;
+        const float harmonic = 0.85f + 0.15f * std::sin(kTwoPi * (u * 3.0f + 0.17f)) *
+                                           std::cos(kTwoPi * (u * 5.0f + 0.41f));
+        const float energy_mix = 0.55f * raw_bin + 0.45f * band_energy;
+        pts[static_cast<std::size_t>(i)] =
+            std::max(0.0f, (energy_mix + 0.35f * punch) * harmonic * amplitude);
     }
 
-    const std::size_t span = bin_end - bin_start;
-    const std::size_t stride = (span > 7) ? 7 : 1;
-    const std::size_t offset = (static_cast<std::size_t>(control_index) * stride + seed) % span;
-    return 0.30f * band_energy + 0.70f * bins[bin_start + offset];
+    return pts;
 }
 
-inline void validate_render_input(const SpectrumFrame& frame, const RenderConfig& config,
-                                  const ImageBuffer& target) {
-    ConfigLoader::validate(config);
-    target.validate();
-    if (target.width != config.width || target.height != config.height) {
-        throw std::invalid_argument("Render target dimensions do not match configuration");
+inline float eval_closed_catmull_rom(std::span<const float> pts, float u) {
+    const int n = static_cast<int>(pts.size());
+    if (n == 0) {
+        return 0.0f;
     }
-    if (!std::isfinite(frame.timestamp) || frame.timestamp < 0.0) {
-        throw std::invalid_argument("Spectrum frame timestamp must be finite and non-negative");
+    if (n == 1) {
+        return pts[0];
     }
 
-    const auto validate_level = [](float value, const char* name) {
-        if (!std::isfinite(value) || value < 0.0f || value > 1.0f) {
-            throw std::invalid_argument(std::string("Spectrum frame value is outside [0, 1]: ") +
-                                        name);
-        }
-    };
-    validate_level(frame.low, "low");
-    validate_level(frame.mid, "mid");
-    validate_level(frame.high, "high");
-    validate_level(frame.punch, "punch");
-    for (const float bin : frame.bins) {
-        validate_level(bin, "bin");
+    float wrapped = u - std::floor(u);
+    if (wrapped < 0.0f) {
+        wrapped += 1.0f;
     }
+    const float scaled = wrapped * static_cast<float>(n);
+    const int idx = static_cast<int>(std::floor(scaled)) % n;
+    const float t = scaled - std::floor(scaled);
+
+    const int i0 = (idx - 1 + n) % n;
+    const int i1 = idx;
+    const int i2 = (idx + 1) % n;
+    const int i3 = (idx + 2) % n;
+
+    return std::max(0.0f,
+                    catmull_rom(pts[static_cast<std::size_t>(i0)],
+                                pts[static_cast<std::size_t>(i1)],
+                                pts[static_cast<std::size_t>(i2)],
+                                pts[static_cast<std::size_t>(i3)],
+                                t));
+}
+
+inline float eval_open_catmull_rom(std::span<const float> pts, float u) {
+    const int n = static_cast<int>(pts.size());
+    if (n == 0) {
+        return 0.0f;
+    }
+    if (n == 1) {
+        return pts[0];
+    }
+
+    const float clamped = std::clamp(u, 0.0f, 1.0f);
+    const float scaled = clamped * static_cast<float>(n - 1);
+    const int idx = std::min(n - 2, static_cast<int>(std::floor(scaled)));
+    const float t = scaled - static_cast<float>(idx);
+
+    const int i0 = std::max(0, idx - 1);
+    const int i1 = idx;
+    const int i2 = std::min(n - 1, idx + 1);
+    const int i3 = std::min(n - 1, idx + 2);
+
+    return std::max(0.0f,
+                    catmull_rom(pts[static_cast<std::size_t>(i0)],
+                                pts[static_cast<std::size_t>(i1)],
+                                pts[static_cast<std::size_t>(i2)],
+                                pts[static_cast<std::size_t>(i3)],
+                                t));
 }
 
 } // namespace asio::render_detail
