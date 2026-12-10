@@ -44,18 +44,17 @@ bool has_image_extension(const std::filesystem::path& path) {
 } // namespace
 
 std::string CliParser::usage() {
-    return "Usage: asio -i <audio_file> [-o <output>] [-c <config.json>] [--shape circle|line] "
-           "[--no-glow] [--frame <n> | --time <sec>]\n"
+    return "Usage: asio -i <audio_file> [-o <output>] [-c <config.json>] [--shape circle|line] [--no-glow] [--draft] [--frame <n> | --time <sec>]\n"
            "\n"
            "Options:\n"
            "  -i, --input <path>     Input audio file (.mp3, .wav, .flac)\n"
-           "  -o, --output <path>    Output file (default: output.mp4, or output.png in "
-           "single-frame mode)\n"
+           "  -o, --output <path>    Output file (default: output.mp4, or output.png in single-frame mode)\n"
            "  -c, --config <path>    JSON configuration file\n"
            "  -s, --shape <type>     Override visual shape (circle or line)\n"
            "      --frame <index>    Render a single frame by 0-based index\n"
            "      --time <seconds>   Render a single frame at the given timestamp\n"
            "      --no-glow          Disable glow post-processing\n"
+           "      --draft            Render at half resolution without glow for fast preview\n"
            "  -h, --help             Show this help message\n";
 }
 
@@ -105,6 +104,8 @@ CliParseResult CliParser::parse(int argc, const char* const* argv) {
             result.options.timestamp_sec = parse_timestamp(require_value(i, arg));
         } else if (arg == "--no-glow") {
             result.options.disable_glow = true;
+        } else if (arg == "--draft") {
+            result.options.draft = true;
         } else {
             throw std::invalid_argument("Unknown option: " + std::string(arg));
         }

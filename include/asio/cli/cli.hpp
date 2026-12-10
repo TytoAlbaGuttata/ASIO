@@ -18,6 +18,7 @@ struct CliOptions {
     std::optional<double> timestamp_sec;
     bool single_frame = false;
     bool disable_glow = false;
+    bool draft = false;
 };
 
 struct CliParseResult {

@@ -35,6 +35,13 @@ int main(int argc, char* argv[]) {
         if (opts.disable_glow) {
             config.glow_enabled = false;
         }
+        if (opts.draft) {
+            auto halve_even = [](int dim) -> int { return std::max(2, (dim / 4) * 2); };
+            config.width = halve_even(config.width);
+            config.height = halve_even(config.height);
+            config.line_thickness = std::max(1.0f, config.line_thickness * 0.5f);
+            config.glow_enabled = false;
+        }
         asio::ConfigLoader::validate(config);
 
         using Clock = std::chrono::steady_clock;
