@@ -218,13 +218,30 @@ cmake --build build -j
 
 Les binaires générés se trouvent dans `build/asio` (application) et `build/asio_tests` (suite de tests).
 
-### Installation et packaging
+### Installation locale dans le PATH et réinstallation
 
-Installer l'exécutable, les configurations et la documentation sur le système :
+Pour exécuter `asio` depuis n'importe quel répertoire sans préfixer le chemin vers `build/asio` :
 
 ```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+cmake --build build -j
 cmake --install build
 ```
+
+Ajouter `~/.local/bin` à la variable `PATH` dans `~/.zshrc` (ou `~/.bashrc`) s'il n'y figure pas déjà :
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+```
+
+Après toute modification du code source ou ajout de préréglages dans `configs/`, recompiler et mettre à jour l'installation en une seule commande :
+
+```bash
+cmake --build build --target reinstall
+```
+
+### Packaging
 
 Générer des archives de distribution (`.tar.gz` et `.zip`) prêtes à être jointes à une release :
 
@@ -297,6 +314,8 @@ Exported visualisation_cercle.mp4 (5160 frames, 1920x1080 @ 60 fps)
 ### Préréglages disponibles et structure JSON
 
 Tous les champs du fichier JSON sont optionnels : toute clé absente conserve sa valeur par défaut. Les dimensions vidéo doivent être des entiers pairs positifs (contrainte du format `yuv420p` en H.264).
+
+Lorsqu'un nom court est passé à `-c` (par exemple `-c bass_boost` ou `-c bass_boost.json`), ASIO recherche automatiquement le fichier dans le répertoire courant, `./configs/`, `~/.config/asio/` puis le répertoire d'installation (`~/.local/share/asio/configs/`).
 
 | Fichier | Forme | Caractéristiques principales |
 | :--- | :--- | :--- |
