@@ -59,6 +59,7 @@ int main(int argc, char* argv[]) {
 
         const auto renderer = asio::create_renderer(config.shape);
         asio::ImageBuffer buffer(config.width, config.height, config.background_color);
+        asio::PostProcessor post_processor;
 
         // 3a. Export d'une image fixe
         if (opts.single_frame) {
@@ -82,7 +83,7 @@ int main(int argc, char* argv[]) {
             const auto t0 = Clock::now();
             renderer->render(frames[target_idx], config, buffer);
             const auto t1 = Clock::now();
-            asio::PostProcessor::apply_glow(buffer, config);
+            post_processor.process(buffer, config);
             const auto t2 = Clock::now();
             asio::ImageWriter::write(opts.output_path, buffer);
             const auto t3 = Clock::now();
@@ -121,7 +122,7 @@ int main(int argc, char* argv[]) {
             const auto t0 = Clock::now();
             renderer->render(frame, config, buffer);
             const auto t1 = Clock::now();
-            asio::PostProcessor::apply_glow(buffer, config);
+            post_processor.process(buffer, config);
             const auto t2 = Clock::now();
             writer.write_frame(buffer);
             const auto t3 = Clock::now();

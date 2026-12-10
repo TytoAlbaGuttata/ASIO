@@ -175,6 +175,7 @@ int main(int argc, char* argv[]) {
 
         std::uint64_t sink = 0;
         std::vector<BenchStats> results;
+        asio::PostProcessor post_processor;
 
         // 1. Analyse FFT (600 frames = 10s @ 60 fps)
         results.push_back(run_benchmark("fft_analyze_600f", 0, 0, 2, 15, [&](std::size_t) {
@@ -220,7 +221,7 @@ int main(int argc, char* argv[]) {
                     const auto& frame = frames[i % frames.size()];
                     circle_renderer->render(frame, cfg, buffer);
                     const auto t0 = Clock::now();
-                    asio::PostProcessor::apply_glow(buffer, cfg);
+                    post_processor.process(buffer, cfg);
                     const auto t1 = Clock::now();
                     (void)t0;
                     (void)t1;
@@ -237,7 +238,7 @@ int main(int argc, char* argv[]) {
                 "frame_full_circle", cfg.width, cfg.height, 3, iterations, [&](std::size_t i) {
                     const auto& frame = frames[i % frames.size()];
                     circle_renderer->render(frame, cfg, buffer);
-                    asio::PostProcessor::apply_glow(buffer, cfg);
+                    post_processor.process(buffer, cfg);
                     sink += buffer.data()[0];
                 }));
 
@@ -245,7 +246,7 @@ int main(int argc, char* argv[]) {
                 "frame_full_line", cfg.width, cfg.height, 3, iterations, [&](std::size_t i) {
                     const auto& frame = frames[i % frames.size()];
                     line_renderer->render(frame, cfg, buffer);
-                    asio::PostProcessor::apply_glow(buffer, cfg);
+                    post_processor.process(buffer, cfg);
                     sink += buffer.data()[0];
                 }));
         }

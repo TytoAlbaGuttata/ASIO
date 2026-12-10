@@ -33,7 +33,7 @@ std::vector<float> make_gaussian_kernel(int radius) {
 
 } // namespace
 
-void PostProcessor::apply_glow(ImageBuffer& buffer, const RenderConfig& config) {
+void PostProcessor::process(ImageBuffer& buffer, const RenderConfig& config) {
     ConfigLoader::validate(config);
     buffer.validate();
     if (buffer.width != config.width || buffer.height != config.height) {
@@ -47,12 +47,19 @@ void PostProcessor::apply_glow(ImageBuffer& buffer, const RenderConfig& config) 
     const int w = buffer.width;
     const int h = buffer.height;
     const int radius = config.glow_radius;
-    const std::vector<float> kernel = make_gaussian_kernel(radius);
+
+    if (cached_radius_ != radius) {
+        kernel_ = make_gaussian_kernel(radius);
+        cached_radius_ = radius;
+    }
 
     const auto pixel_count = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
-    std::vector<float> source_rgb(pixel_count * 3, 0.0f);
-    std::vector<float> temp_rgb(pixel_count * 3, 0.0f);
-    std::vector<float> blurred_rgb(pixel_count * 3, 0.0f);
+    const std::size_t required_floats = pixel_count * 3;
+    if (source_rgb_.size() != required_floats) {
+        source_rgb_.resize(required_floats);
+        temp_rgb_.resize(required_floats);
+        blurred_rgb_.resize(required_floats);
+    }
 
     const uint8_t* raw = buffer.data();
     const float bg_r = static_cast<float>(config.background_color.r);
@@ -63,9 +70,9 @@ void PostProcessor::apply_glow(ImageBuffer& buffer, const RenderConfig& config) 
     for (std::size_t p = 0; p < pixel_count; ++p) {
         const std::size_t rgba_idx = p * 4;
         const std::size_t rgb_idx = p * 3;
-        source_rgb[rgb_idx] = std::max(0.0f, static_cast<float>(raw[rgba_idx]) - bg_r);
-        source_rgb[rgb_idx + 1] = std::max(0.0f, static_cast<float>(raw[rgba_idx + 1]) - bg_g);
-        source_rgb[rgb_idx + 2] = std::max(0.0f, static_cast<float>(raw[rgba_idx + 2]) - bg_b);
+        source_rgb_[rgb_idx] = std::max(0.0f, static_cast<float>(raw[rgba_idx]) - bg_r);
+        source_rgb_[rgb_idx + 1] = std::max(0.0f, static_cast<float>(raw[rgba_idx + 1]) - bg_g);
+        source_rgb_[rgb_idx + 2] = std::max(0.0f, static_cast<float>(raw[rgba_idx + 2]) - bg_b);
     }
 
     // Passe 1 : flou horizontal
@@ -77,21 +84,23 @@ void PostProcessor::apply_glow(ImageBuffer& buffer, const RenderConfig& config) 
 
             for (int k = -radius; k <= radius; ++k) {
                 const int sx = std::clamp(x + k, 0, w - 1);
-                const float weight = kernel[static_cast<std::size_t>(k + radius)];
-                const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
-                                         static_cast<std::size_t>(sx)) *
-                                        3;
-                acc_r += source_rgb[idx] * weight;
-                acc_g += source_rgb[idx + 1] * weight;
-                acc_b += source_rgb[idx + 2] * weight;
+                const float weight = kernel_[static_cast<std::size_t>(k + radius)];
+                const std::size_t idx =
+                    (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+                     static_cast<std::size_t>(sx)) *
+                    3;
+                acc_r += source_rgb_[idx] * weight;
+                acc_g += source_rgb_[idx + 1] * weight;
+                acc_b += source_rgb_[idx + 2] * weight;
             }
 
-            const std::size_t dst_idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
-                                         static_cast<std::size_t>(x)) *
-                                        3;
-            temp_rgb[dst_idx] = acc_r;
-            temp_rgb[dst_idx + 1] = acc_g;
-            temp_rgb[dst_idx + 2] = acc_b;
+            const std::size_t dst_idx =
+                (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+                 static_cast<std::size_t>(x)) *
+                3;
+            temp_rgb_[dst_idx] = acc_r;
+            temp_rgb_[dst_idx + 1] = acc_g;
+            temp_rgb_[dst_idx + 2] = acc_b;
         }
     }
 
@@ -104,22 +113,23 @@ void PostProcessor::apply_glow(ImageBuffer& buffer, const RenderConfig& config) 
 
             for (int k = -radius; k <= radius; ++k) {
                 const int sy = std::clamp(y + k, 0, h - 1);
-                const float weight = kernel[static_cast<std::size_t>(k + radius)];
+                const float weight = kernel_[static_cast<std::size_t>(k + radius)];
                 const std::size_t idx =
                     (static_cast<std::size_t>(sy) * static_cast<std::size_t>(w) +
                      static_cast<std::size_t>(x)) *
                     3;
-                acc_r += temp_rgb[idx] * weight;
-                acc_g += temp_rgb[idx + 1] * weight;
-                acc_b += temp_rgb[idx + 2] * weight;
+                acc_r += temp_rgb_[idx] * weight;
+                acc_g += temp_rgb_[idx + 1] * weight;
+                acc_b += temp_rgb_[idx + 2] * weight;
             }
 
-            const std::size_t dst_idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
-                                         static_cast<std::size_t>(x)) *
-                                        3;
-            blurred_rgb[dst_idx] = acc_r;
-            blurred_rgb[dst_idx + 1] = acc_g;
-            blurred_rgb[dst_idx + 2] = acc_b;
+            const std::size_t dst_idx =
+                (static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+                 static_cast<std::size_t>(x)) *
+                3;
+            blurred_rgb_[dst_idx] = acc_r;
+            blurred_rgb_[dst_idx + 1] = acc_g;
+            blurred_rgb_[dst_idx + 2] = acc_b;
         }
     }
 
@@ -130,14 +140,21 @@ void PostProcessor::apply_glow(ImageBuffer& buffer, const RenderConfig& config) 
         const std::size_t rgba_idx = p * 4;
         const std::size_t rgb_idx = p * 3;
         out[rgba_idx] = static_cast<uint8_t>(std::clamp(
-            static_cast<float>(out[rgba_idx]) + blurred_rgb[rgb_idx] * intensity, 0.0f, 255.0f));
-        out[rgba_idx + 1] = static_cast<uint8_t>(
-            std::clamp(static_cast<float>(out[rgba_idx + 1]) + blurred_rgb[rgb_idx + 1] * intensity,
-                       0.0f, 255.0f));
-        out[rgba_idx + 2] = static_cast<uint8_t>(
-            std::clamp(static_cast<float>(out[rgba_idx + 2]) + blurred_rgb[rgb_idx + 2] * intensity,
-                       0.0f, 255.0f));
+            static_cast<float>(out[rgba_idx]) + blurred_rgb_[rgb_idx] * intensity, 0.0f, 255.0f));
+        out[rgba_idx + 1] = static_cast<uint8_t>(std::clamp(
+            static_cast<float>(out[rgba_idx + 1]) + blurred_rgb_[rgb_idx + 1] * intensity,
+            0.0f,
+            255.0f));
+        out[rgba_idx + 2] = static_cast<uint8_t>(std::clamp(
+            static_cast<float>(out[rgba_idx + 2]) + blurred_rgb_[rgb_idx + 2] * intensity,
+            0.0f,
+            255.0f));
     }
+}
+
+void PostProcessor::apply_glow(ImageBuffer& buffer, const RenderConfig& config) {
+    PostProcessor processor;
+    processor.process(buffer, config);
 }
 
 } // namespace asio
