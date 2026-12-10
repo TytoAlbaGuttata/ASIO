@@ -319,11 +319,28 @@ Lorsqu'un nom court est passé à `-c` (par exemple `-c bass_boost` ou `-c bass_
 
 | Fichier | Forme | Caractéristiques principales |
 | :--- | :--- | :--- |
-| `configs/default.json` | `circle` | Équilibre général (1080p, FFT 2048, amplitude `1.0`, halo modéré). |
-| `configs/wave.json` | `line` | Ondes horizontales empilées à amplitude élevée (`1.45`) avec lueur. |
-| `configs/bass_boost.json` | `circle` | Fenêtre FFT `4096`, coupure basse à `160 Hz`, amplitude `2.0` et halo large. |
-| `configs/minimal_pastel.json` | `line` | Lissage élevé (`0.88`), amplitude douce (`0.65`) et rendu mat sans lueur. |
-| `configs/cyber_fine.json` | `circle` | Format carré `1080x1080`, fenêtre FFT courte (`1024`) et amplitude contenue (`0.55`). |
+| `configs/default.json` | `circle` | Équilibre général (1080p, 28 pics, rotation lente, dégradé radial). |
+| `configs/wave.json` | `line` | Ondes horizontales empilées à amplitude élevée (`1.45`) avec dégradé vertical. |
+| `configs/bass_boost.json` | `circle` | Étoile large à 14 pics, rotation marquée, dégradé radial chaud et halo large. |
+| `configs/minimal_pastel.json` | `line` | Ondes douces à 18 pics, lissage élevé (`0.88`) et rendu mat sans dégradé ni lueur. |
+| `configs/cyber_fine.json` | `circle` | Format carré `1080x1080`, couronne finement dentelée (48 à 96 pics) et rotation inverse. |
+
+#### Paramètres de la section `visual` du JSON
+
+| Clé | Type | Description | Défaut |
+| :--- | :--- | :--- | :--- |
+| `shape` | `string` | Forme du rendu (`"circle"` ou `"line"`). | `"circle"` |
+| `background_color` | `string` | Couleur de fond hexadécimale (`#RRGGBB` ou `#RRGGBBAA`). | `"#0D0D12"` |
+| `colors` | `object` | Couleurs de base des trois bandes (`low`, `mid`, `high`). | Rose, vert, bleu |
+| `gradient.type` | `string` | Mode de dégradé interne (`"none"`, `"radial"` ou `"vertical"`). | `"none"` |
+| `gradient.colors_end` | `object` | Couleurs d'arrivée optionnelles (`low`, `mid`, `high`). | Dérivées automatiquement |
+| `spikes` | `int` ou `object` | Nombre de sommets (entier global ou `{ "low", "mid", "high" }`). | `28` / `40` / `52` |
+| `rotation_speed` | `float` | Vitesse de rotation continue du cercle en rad/s. | `0.0` |
+| `line_thickness` | `float` | Épaisseur du liseré de crête en pixels. | `4.0` |
+| `amplitude` | `float` | Multiplicateur de hauteur des pics spectraux. | `1.0` |
+| `glow` | `object` | Paramètres du halo (`enabled`, `radius`, `intensity`). | Activé (`12`, `0.8`) |
+
+#### Exemple de configuration
 
 ```json
 {
@@ -346,6 +363,11 @@ Lorsqu'un nom court est passé à `-c` (par exemple `-c bass_boost` ou `-c bass_
       "mid": "#33FF99",
       "high": "#3399FF"
     },
+    "gradient": {
+      "type": "radial"
+    },
+    "spikes": 28,
+    "rotation_speed": 0.25,
     "line_thickness": 4.0,
     "amplitude": 1.0,
     "glow": {
